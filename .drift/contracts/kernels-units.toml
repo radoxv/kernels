@@ -1,0 +1,113 @@
+drift = "0.3"
+id = "kernels-units"
+intent = "Verify SI linear and K/C/F affine conversions (including -459.67 F -> 0 K), incompatible dimension and bidirectional affine op rejections, IEC vs SI Bytes separation and checked overflow, checked time.Duration overflow (including min_i64 * -1), and overflow-safe Rate.scale_over in module kernels.units."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.units"
+writes = []
+reads = []
+indirect = "none"
+
+[bind]
+code = ["units/units.v", "units/units_test.v", "units/units_laws_test.v"]
+
+[cases.convert-km-and-celsius-and-fahrenheit]
+at = ["unit"]
+writes = []
+when.operation = "convert_compatible"
+when.float_input = 2.5
+when.float_arg = -459.67
+then.ok = true
+then.error_code = ""
+then.float_output = { eq = 2500.0, tol = { abs = 1e-12 } }
+then.float_secondary = { eq = 0.0, tol = { abs = 1e-12 } }
+
+[cases.convert-incompatible-dimensions-rejected]
+at = ["unit"]
+writes = []
+when.operation = "convert_incompatible"
+when.float_input = 10.0
+then.ok = false
+then.error_code = "20602"
+then.category = "invalid_input"
+
+[cases.affine-op-both-operand-orders-rejected]
+at = ["unit"]
+writes = []
+when.operation = "affine_both_orders"
+when.float_input = 25.0
+then.ok = true
+then.error_code = ""
+then.text_output = "lhs=20607|rhs=20607"
+
+[cases.invalid-unit-and-nan-quantity-rejected]
+at = ["unit"]
+writes = []
+when.operation = "invalid_unit_and_nan"
+then.ok = true
+then.error_code = ""
+then.text_output = "unit=20601|nan=20603|div0=20605"
+
+[cases.bytes-binary-vs-decimal-distinct]
+at = ["unit"]
+writes = []
+when.operation = "bytes_iec_vs_si"
+when.int_input = 1
+then.ok = true
+then.error_code = ""
+then.text_output = "mib=1048576|mb=1000000"
+
+[cases.bytes-overflow-and-underflow-rejected]
+at = ["unit"]
+writes = []
+when.operation = "bytes_overflow"
+then.ok = false
+then.error_code = "20604"
+then.category = "invalid_input"
+
+[cases.duration-add-and-min-i64-scale-overflow-rejected]
+at = ["unit"]
+writes = []
+when.operation = "duration_overflow_edges"
+then.ok = true
+then.error_code = ""
+then.text_output = "add=20604|neg_min=20604"
+
+[cases.rate-scale-over-avoids-spurious-per-second-overflow]
+at = ["unit"]
+writes = []
+when.operation = "rate_scale_max_f64"
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.rate-non-positive-period-rejected]
+at = ["unit"]
+writes = []
+when.operation = "rate_invalid_period"
+when.float_input = 100.0
+when.int_input = 0
+then.ok = false
+then.error_code = "20606"
+then.category = "invalid_input"
+
+[cases.quantity-algebra-mul-and-div-dimensions]
+at = ["unit"]
+writes = []
+when.operation = "quantity_mul_div"
+when.float_input = 100.0
+when.float_arg = 20.0
+then.ok = true
+then.error_code = ""
+then.float_output = { eq = 5.0, tol = { abs = 1e-12 } }
+then.text_output = "L=1,T=-1"
+
+[approval]
+behavior_ref = "dr2b:879ca757ab93"
+assurance_ref = "dr2a:f67f47431359"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

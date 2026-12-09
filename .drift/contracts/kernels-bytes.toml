@@ -1,0 +1,120 @@
+drift = "0.3"
+id = "kernels-bytes"
+intent = "Verify lane-exact byte equality masks (including adjacent 0x00/0x01 lanes), zero-overread SWAR search across tail boundaries, strict RFC 3629 UTF-8 overlong and surrogate rejection with exact offsets, and uniform alias-checked byte transforms in module kernels.bytes."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.bytes"
+writes = ["out"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["bytes/bytes.v", "bytes/bytes_test.v", "bytes/bytes_laws_test.v"]
+
+[cases.equal-mask-adjacent-zero-one-lanes]
+at = ["unit"]
+writes = []
+when.operation = "equal_mask_8_raw"
+when.samples = [0, 1, 0, 1, 1, 0, 2, 0]
+when.int_arg = 0
+then.ok = true
+then.error_code = ""
+then.int_output = 165
+
+[cases.equal-mask-slice-over-64-rejected]
+at = ["unit"]
+writes = []
+when.operation = "equal_mask_slice_limit"
+when.int_input = 65
+then.ok = false
+then.error_code = "20304"
+then.category = "invalid_input"
+
+[cases.swar-find-across-tail-boundary]
+at = ["unit"]
+writes = []
+when.operation = "find_byte"
+when.text_arg = "0123456789abcdefZ"
+when.int_arg = 90
+then.ok = true
+then.error_code = ""
+then.int_output = 16
+then.bool_output = true
+
+[cases.utf8-valid-multibyte-accepted]
+at = ["unit"]
+writes = []
+when.operation = "validate_utf8_valid"
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+
+[cases.utf8-overlong-after-ascii-prefix-rejected]
+at = ["unit"]
+writes = []
+when.operation = "validate_utf8_invalid"
+when.samples = [65, 66, 67, 192, 175]
+then.ok = false
+then.error_code = "20305"
+then.category = "invalid_input"
+then.int_output = 3
+
+[cases.utf8-surrogate-after-ascii-prefix-rejected]
+at = ["unit"]
+writes = []
+when.operation = "validate_utf8_invalid"
+when.samples = [97, 98, 237, 160, 128]
+then.ok = false
+then.error_code = "20305"
+then.category = "invalid_input"
+then.int_output = 2
+
+[cases.xor-into-forbid-overlap-atomic]
+at = ["unit"]
+writes = []
+when.operation = "xor_overlap"
+when.text_arg = "forbid"
+when.samples = [1, 2, 3, 4, 5, 6]
+then.ok = false
+then.error_code = "20303"
+then.category = "conflict"
+then.text_output = "1,2,3,4,5,6"
+
+[cases.xor-into-allow-overlap-inplace-distinct-b]
+at = ["unit"]
+writes = ["out"]
+when.operation = "xor_overlap"
+when.text_arg = "allow_inplace"
+when.samples = [15, 240, 170, 85]
+when.samples_b = [255, 15, 170, 255]
+then.ok = true
+then.error_code = ""
+then.text_output = "240,255,0,170"
+
+[cases.xor-into-staggered-overlap-denied]
+at = ["unit"]
+writes = []
+when.operation = "xor_overlap"
+when.text_arg = "staggered_allow"
+when.samples = [1, 2, 3, 4, 5, 6]
+then.ok = false
+then.error_code = "20303"
+then.category = "conflict"
+then.text_output = "1,2,3,4,5,6"
+
+[cases.xor-into-unset-and-length-mismatch]
+at = ["unit"]
+writes = []
+when.operation = "xor_invalid_args"
+then.ok = true
+then.error_code = ""
+then.text_output = "20301|20302"
+
+[approval]
+behavior_ref = "dr2b:4ea33bfb18c2"
+assurance_ref = "dr2a:202b4b2170af"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

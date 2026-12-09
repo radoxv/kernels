@@ -1,0 +1,124 @@
+drift = "0.3"
+id = "kernels-random"
+intent = "Verify pinned external hex golden vectors for pcg32_v1 and xoshiro256ss_v1, pinned split() child/parent streams, unbiased bounded sampling and full i64 range, fail-closed parameter errors without state advance, and ordered uniform sample_indices_into in module kernels.random."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.random"
+writes = ["state", "out"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["random/random.v", "random/random_test.v", "random/random_laws_test.v"]
+
+[cases.pcg32-v1-official-golden-vector]
+at = ["unit"]
+writes = ["state"]
+when.operation = "pcg32_golden"
+when.int_input = 42
+when.int_arg = 54
+then.ok = true
+then.error_code = ""
+then.text_output = "a15c02b7,7b47f409,ba1d3330,83d2f293"
+
+[cases.pcg32-v1-u64-and-split-golden]
+at = ["unit"]
+writes = ["state"]
+when.operation = "pcg32_split_golden"
+when.int_input = 42
+when.int_arg = 54
+then.ok = true
+then.error_code = ""
+then.text_output = "u64=a15c02b77b47f409|child=005a4e2b53082025|parent=bfc6a3ad812fff6d"
+
+[cases.xoshiro256ss-v1-golden-and-split]
+at = ["unit"]
+writes = ["state"]
+when.operation = "xoshiro_split_golden"
+when.int_input = 42
+when.int_arg = 7
+then.ok = true
+then.error_code = ""
+then.text_output = "u0=550fdc7b78596512|u1=6bdb06f064437691|child=859c7b3d02552990|parent=82240187a6a5673e"
+
+[cases.seeded-unset-algorithm-rejected]
+at = ["unit"]
+writes = []
+when.operation = "seeded_unset"
+when.int_input = 42
+then.ok = false
+then.error_code = "20501"
+then.category = "invalid_input"
+
+[cases.uninitialized-rng-fails-closed]
+at = ["unit"]
+writes = []
+when.operation = "uninitialized_next"
+then.ok = false
+then.error_code = "20502"
+then.category = "invalid_input"
+
+[cases.bounded-zero-rejected-without-advancing]
+at = ["unit"]
+writes = []
+when.operation = "bounded_zero_atomic"
+when.int_input = 99
+then.ok = false
+then.error_code = "20503"
+then.category = "invalid_input"
+then.bool_output = true
+
+[cases.range-i64-full-span-valid]
+at = ["unit"]
+writes = ["state"]
+when.operation = "range_i64_full_span"
+when.int_input = 1234
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.normal-invalid-sigma-preserves-state-and-spare]
+at = ["unit"]
+writes = []
+when.operation = "normal_invalid_sigma"
+when.int_input = 77
+when.float_input = 0.0
+when.float_arg = -1.0
+then.ok = false
+then.error_code = "20504"
+then.category = "invalid_input"
+then.bool_output = true
+
+[cases.sample-indices-distinct-and-non-trivial-order]
+at = ["unit"]
+writes = ["state", "out"]
+when.operation = "sample_indices"
+when.int_input = 2026
+when.int_arg = 20
+when.int_limit = 8
+then.ok = true
+then.error_code = ""
+then.int_output = 8
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.sample-indices-oversized-rejected-atomic]
+at = ["unit"]
+writes = []
+when.operation = "sample_indices_oversized"
+when.int_input = 5
+when.int_arg = 6
+then.ok = false
+then.error_code = "20505"
+then.category = "invalid_input"
+then.bool_output = true
+
+[approval]
+behavior_ref = "dr2b:b310727dae0c"
+assurance_ref = "dr2a:8f48d52985ea"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

@@ -1,0 +1,113 @@
+drift = "0.3"
+id = "kernels-cpu"
+intent = "Verify host CPU ISA/OS feature invariants, opaque Features OSXSAVE gating, AVX-512 dependency on AVX2, topology constraints, and deterministic value-only DispatchChoice selection with mandatory scalar fallback in module kernels.cpu."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.cpu"
+writes = []
+reads = []
+indirect = "none"
+
+[bind]
+code = ["cpu/cpu.v", "cpu/cpu_probe.h", "cpu/cpu_test.v", "cpu/cpu_laws_test.v"]
+
+[cases.host-probe-invariants]
+at = ["unit"]
+writes = []
+when.operation = "host_probe"
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.synthetic-osxsave-disabled-strips-avx]
+at = ["unit"]
+writes = []
+when.operation = "synthetic_osxsave_gate"
+when.flag = false
+then.ok = true
+then.error_code = ""
+then.bool_output = false
+then.bool_secondary = false
+then.text_output = "host=false"
+
+[cases.synthetic-osxsave-enabled-retains-avx]
+at = ["unit"]
+writes = []
+when.operation = "synthetic_osxsave_gate"
+when.flag = true
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+then.text_output = "host=false"
+
+[cases.synthetic-avx512-stripped-without-avx2]
+at = ["unit"]
+writes = []
+when.operation = "synthetic_avx512_requires_avx2"
+then.ok = true
+then.error_code = ""
+then.bool_output = false
+
+[cases.choose-kernel-selects-highest-eligible]
+at = ["unit"]
+writes = []
+when.operation = "choose_kernel_best"
+when.flag = true
+then.ok = true
+then.error_code = ""
+then.int_output = 2
+then.bool_output = false
+
+[cases.choose-kernel-falls-back-without-osxsave]
+at = ["unit"]
+writes = []
+when.operation = "choose_kernel_best"
+when.flag = false
+then.ok = true
+then.error_code = ""
+then.int_output = 1
+then.bool_output = true
+
+[cases.choose-kernel-force-scalar-policy]
+at = ["unit"]
+writes = []
+when.operation = "choose_kernel_force_scalar"
+then.ok = true
+then.error_code = ""
+then.int_output = 1
+then.bool_output = true
+
+[cases.choose-kernel-unset-policy-rejected]
+at = ["unit"]
+writes = []
+when.operation = "choose_kernel_unset_policy"
+then.ok = false
+then.error_code = "20101"
+then.category = "invalid_input"
+
+[cases.choose-kernel-missing-fallback-rejected]
+at = ["unit"]
+writes = []
+when.operation = "choose_kernel_no_fallback"
+then.ok = false
+then.error_code = "20103"
+then.category = "invalid_input"
+
+[cases.choose-kernel-duplicate-and-empty-rejected]
+at = ["unit"]
+writes = []
+when.operation = "choose_kernel_invalid_lists"
+then.ok = true
+then.error_code = ""
+then.text_output = "20102|20104|20105"
+
+[approval]
+behavior_ref = "dr2b:f7078cc8a57c"
+assurance_ref = "dr2a:7908cbc76a9e"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

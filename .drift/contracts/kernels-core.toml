@@ -1,0 +1,118 @@
+drift = "0.3"
+id = "kernels-core"
+intent = "Verify shared fail-closed policies, strict vs approx dot/sum kernels, stepwise saturating/checked/wrapping i64 reductions, uniform slice aliasing atomicity, strictly disjoint memory.View/MutView arithmetic, and delegated byte/bit helpers in root module kernels."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels"
+writes = ["out"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["kernels.v", "kernels_test.v", "kernels_laws_test.v"]
+
+[cases.dot-f64-strict-discriminates-fma]
+at = ["unit"]
+writes = []
+when.operation = "dot_f64_fma_bits"
+when.text_arg = "strict"
+then.ok = true
+then.error_code = ""
+then.text_output = "0xbc90000000000000"
+
+[cases.dot-f64-nan-rejected]
+at = ["unit"]
+writes = []
+when.operation = "dot_f64_nan"
+when.text_arg = "strict"
+when.text_secondary = "reject"
+then.ok = false
+then.error_code = "20003"
+then.category = "invalid_input"
+
+[cases.sum-f64-unset-policy-rejected]
+at = ["unit"]
+writes = []
+when.operation = "sum_f64_unset"
+when.samples = [1.0, 2.0]
+then.ok = false
+then.error_code = "20001"
+then.category = "invalid_input"
+
+[cases.sum-i64-checked-overflow-rejected]
+at = ["unit"]
+writes = []
+when.operation = "sum_i64_policy"
+when.text_arg = "checked"
+then.ok = false
+then.error_code = "20004"
+then.category = "invalid_input"
+
+[cases.sum-i64-saturating-stepwise-exact]
+at = ["unit"]
+writes = []
+when.operation = "sum_i64_policy"
+when.text_arg = "saturating"
+then.ok = true
+then.error_code = ""
+then.text_output = "9223372036854775806"
+
+[cases.sum-i64-wrapping-twos-complement-exact]
+at = ["unit"]
+writes = []
+when.operation = "sum_i64_policy"
+when.text_arg = "wrapping"
+then.ok = true
+then.error_code = ""
+then.text_output = "9223372036854775807"
+
+[cases.add-into-forbid-overlap-atomic]
+at = ["unit"]
+writes = []
+when.operation = "add_into_overlap"
+when.text_arg = "forbid"
+when.samples = [10.0, 20.0, 30.0, 40.0]
+then.ok = false
+then.error_code = "20005"
+then.category = "conflict"
+then.text_output = "10,20,30,40"
+
+[cases.add-into-staggered-overlap-denied-even-under-allow]
+at = ["unit"]
+writes = []
+when.operation = "add_into_overlap"
+when.text_arg = "staggered_allow"
+when.samples = [10.0, 20.0, 30.0, 40.0]
+then.ok = false
+then.error_code = "20005"
+then.category = "conflict"
+then.text_output = "10,20,30,40"
+
+[cases.add-view-into-disjoint-and-overlap-denied]
+at = ["unit"]
+writes = ["out"]
+when.operation = "add_view_disjoint_and_overlap"
+then.ok = true
+then.error_code = ""
+then.text_output = "11,22,33|20005|20006"
+
+[cases.delegated-find-byte-and-popcount]
+at = ["unit"]
+writes = []
+when.operation = "delegated_find_and_popcount"
+when.text_arg = "hello-kernels"
+when.int_arg = 107
+when.samples = [0, 7, 255]
+then.ok = true
+then.error_code = ""
+then.int_output = 6
+then.int_secondary = 11
+
+[approval]
+behavior_ref = "dr2b:33a3ca2b53ed"
+assurance_ref = "dr2a:509bbc631485"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

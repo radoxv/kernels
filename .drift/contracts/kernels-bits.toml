@@ -1,0 +1,124 @@
+drift = "0.3"
+id = "kernels-bits"
+intent = "Verify zero-valid bulk popcount, non-contiguous bit-order-preserving PEXT/PDEP extract/deposit with extra-bit ignoring, Castagnoli CRC32C check vector and streaming split equivalence, find_first_set, and alias-checked bulk bitwise ops in module kernels.bits."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.bits"
+writes = ["out"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["bits/bits.v", "bits/bits_test.v", "bits/bits_laws_test.v"]
+
+[cases.popcount-zero-and-slice]
+at = ["unit"]
+writes = []
+when.operation = "popcount"
+when.samples = [0, 1, 15, 255]
+then.ok = true
+then.error_code = ""
+then.int_output = 0
+then.int_secondary = 13
+
+[cases.extract-u64-non-contiguous-mask]
+at = ["unit"]
+writes = []
+when.operation = "extract_u64"
+when.int_input = 219
+when.int_arg = 165
+then.ok = true
+then.error_code = ""
+then.int_output = 9
+
+[cases.deposit-u64-non-contiguous-ignores-high-bits]
+at = ["unit"]
+writes = []
+when.operation = "deposit_u64"
+when.int_input = 58
+when.int_arg = 165
+then.ok = true
+then.error_code = ""
+then.int_output = 132
+
+[cases.pext-pdep-non-contiguous-roundtrip]
+at = ["unit"]
+writes = []
+when.operation = "extract_deposit_roundtrip"
+when.int_input = 219
+when.int_arg = 165
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.int_output = 129
+
+[cases.crc32c-standard-check-vector]
+at = ["unit"]
+writes = []
+when.operation = "crc32c_single"
+when.text_arg = "123456789"
+then.ok = true
+then.error_code = ""
+then.text_output = "0xe3069283"
+
+[cases.crc32c-streaming-equals-single-shot]
+at = ["unit"]
+writes = []
+when.operation = "crc32c_split"
+when.text_arg = "12345"
+when.text_secondary = "6789"
+then.ok = true
+then.error_code = ""
+then.text_output = "0xe3069283"
+then.bool_output = true
+
+[cases.find-first-set-across-words]
+at = ["unit"]
+writes = []
+when.operation = "find_first_set"
+when.samples = [0, 8, 1]
+then.ok = true
+then.error_code = ""
+then.int_output = 67
+then.bool_output = true
+
+[cases.bitwise-xor-length-mismatch-atomic]
+at = ["unit"]
+writes = []
+when.operation = "bitwise_xor_mismatch"
+when.samples = [99, 88]
+then.ok = false
+then.error_code = "20201"
+then.category = "invalid_input"
+then.text_output = "99,88"
+
+[cases.bitwise-xor-forbid-overlap-atomic]
+at = ["unit"]
+writes = []
+when.operation = "bitwise_xor_overlap"
+when.text_arg = "forbid"
+when.samples = [10, 20, 30, 40]
+then.ok = false
+then.error_code = "20203"
+then.category = "conflict"
+then.text_output = "10,20,30,40"
+
+[cases.bitwise-xor-unset-policy-rejected]
+at = ["unit"]
+writes = []
+when.operation = "bitwise_xor_overlap"
+when.text_arg = "unset"
+when.samples = [10, 20, 30, 40]
+then.ok = false
+then.error_code = "20202"
+then.category = "invalid_input"
+then.text_output = "10,20,30,40"
+
+[approval]
+behavior_ref = "dr2b:cf93373e7a32"
+assurance_ref = "dr2a:9b6e0415d74a"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

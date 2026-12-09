@@ -1,0 +1,120 @@
+drift = "0.3"
+id = "kernels-stats"
+intent = "Verify Chan/Welford Moments parallel merge and count overflow, Histogram half-open edges with full-state rejection atomicity and merge, compacted KLL QuantileSketch and merge, and column-pivoted Householder QR fit_linear/fit_ols (including leading zero column and constant y) in module kernels.stats."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.stats"
+writes = ["state"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["stats/stats.v", "stats/stats_test.v", "stats/stats_laws_test.v"]
+
+[cases.moments-parallel-merge-and-count-overflow]
+at = ["unit"]
+writes = []
+when.operation = "moments_merge_and_overflow"
+when.samples = [2.0, 4.0, 4.0, 4.0]
+when.samples_b = [5.0, 5.0, 7.0, 9.0]
+then.ok = true
+then.error_code = ""
+then.int_output = 8
+then.float_output = { eq = 5.0, tol = { abs = 1e-12 } }
+then.float_secondary = { eq = 4.0, tol = { abs = 1e-12 } }
+then.text_output = "ovf=20912"
+
+[cases.histogram-half-open-bins-and-merge]
+at = ["unit"]
+writes = ["state"]
+when.operation = "histogram_bins_and_merge"
+when.samples = [-1.0, 0.0, 9.99, 10.0, 20.0, 25.0]
+then.ok = true
+then.error_code = ""
+then.text_output = "u=1,b0=2,b1=1,o=2,t=6|merged_t=12"
+
+[cases.histogram-reject-oor-and-nan-full-state-atomic]
+at = ["unit"]
+writes = []
+when.operation = "histogram_reject_atomic"
+then.ok = true
+then.error_code = ""
+then.text_output = "oor=20908|nan=20903|state=0,1,0,0,1"
+
+[cases.quantile-sketch-exact-below-k]
+at = ["unit"]
+writes = ["state"]
+when.operation = "quantile_exact"
+when.samples = [50.0, 10.0, 40.0, 20.0, 30.0]
+when.float_input = 0.5
+then.ok = true
+then.error_code = ""
+then.float_output = 30.0
+then.bool_output = true
+
+[cases.quantile-sketch-compacted-and-merged-bounded]
+at = ["unit"]
+writes = ["state"]
+when.operation = "quantile_compacted_and_merge"
+when.int_input = 32
+when.int_arg = 512
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.quantile-out-of-range-q-rejected]
+at = ["unit"]
+writes = []
+when.operation = "quantile_bad_q"
+when.float_input = 1.5
+then.ok = false
+then.error_code = "20908"
+then.category = "invalid_input"
+
+[cases.fit-linear-exact-qr-and-constant-y]
+at = ["unit"]
+writes = []
+when.operation = "fit_linear_and_const_y"
+when.samples = [0.0, 1.0, 2.0, 3.0]
+when.samples_b = [2.0, 5.0, 8.0, 11.0]
+then.ok = true
+then.error_code = ""
+then.float_output = { eq = 2.0, tol = { abs = 1e-10 } }
+then.float_secondary = { eq = 3.0, tol = { abs = 1e-10 } }
+then.text_output = "rank=2|const_r2=1"
+
+[cases.fit-ols-multicolumn-exact-recovery]
+at = ["unit"]
+writes = []
+when.operation = "fit_ols_multicolumn"
+then.ok = true
+then.error_code = ""
+then.int_output = 3
+then.bool_output = true
+then.text_output = "ok=true"
+
+[cases.fit-ols-pivoted-leading-zero-column-rank-one]
+at = ["unit"]
+writes = []
+when.operation = "fit_ols_leading_zero"
+then.ok = true
+then.error_code = ""
+then.text_output = "req=20911|diag_rank=1|c0=0|c1=3"
+
+[cases.stats-policy-uninit-empty-ddof-edges-cfg-len]
+at = ["unit"]
+writes = []
+when.operation = "stats_error_codes"
+then.ok = true
+then.error_code = ""
+then.text_output = "pol=20901|uninit=20902|empty=20904|ddof=20905|mismatch=20906|edges=20907|cfg=20909|len=20910"
+
+[approval]
+behavior_ref = "dr2b:d3cdfc078201"
+assurance_ref = "dr2a:c1ee26c48e3d"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

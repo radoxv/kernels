@@ -1,0 +1,109 @@
+drift = "0.3"
+id = "kernels-arith"
+intent = "Verify strict FMA vs unfused approx axpy_into on cancellation-discriminating vectors, exact Granlund-Montgomery FastDivider64 (including d=1, d=2^63+1, n=max_u64) with zero/uninitialized rejection, non-power-of-two reciprocal_into accuracy and signed-zero preservation, and atomic prefix scans in module kernels.arith."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.arith"
+writes = ["y", "out"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["arith/arith.v", "arith/arith_test.v", "arith/arith_laws_test.v"]
+
+[cases.axpy-strict-fma-vs-approx-discriminating]
+at = ["unit"]
+writes = ["y"]
+when.operation = "axpy_fma_vs_approx"
+then.ok = true
+then.error_code = ""
+then.text_output = "strict=0xbc90000000000000|approx=0x0000000000000000"
+
+[cases.axpy-length-mismatch-atomic]
+at = ["unit"]
+writes = []
+when.operation = "axpy_mismatch"
+when.samples = [7.0, 8.0]
+then.ok = false
+then.error_code = "20402"
+then.category = "invalid_input"
+then.text_output = "7,8"
+
+[cases.fast-divider-u64-full-domain-exact]
+at = ["unit"]
+writes = []
+when.operation = "fast_divider_u64_edges"
+then.ok = true
+then.error_code = ""
+then.text_output = "d1=18446744073709551615,0|d13=76923077,6|dhi=1,9223372036854775806"
+
+[cases.fast-divider-zero-and-uninitialized-rejected]
+at = ["unit"]
+writes = []
+when.operation = "fast_divider_invalid"
+then.ok = true
+then.error_code = ""
+then.text_output = "zero=20405|uninit=20407"
+
+[cases.reciprocal-approx-non-power-of-two-bound]
+at = ["unit"]
+writes = ["out"]
+when.operation = "reciprocal_approx_nonpow2"
+when.samples = [3.0, 7.0, -13.0]
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.reciprocal-propagate-preserves-signed-zero-bits]
+at = ["unit"]
+writes = ["out"]
+when.operation = "reciprocal_signed_zero"
+then.ok = true
+then.error_code = ""
+then.text_output = "neg_zero_inv=0xfff0000000000000|neg_inf_inv=0x8000000000000000"
+
+[cases.reciprocal-zero-rejected-under-nan-reject]
+at = ["unit"]
+writes = []
+when.operation = "reciprocal_zero_reject"
+when.samples = [9.0, 9.0]
+then.ok = false
+then.error_code = "20404"
+then.category = "invalid_input"
+then.text_output = "9,9"
+
+[cases.prefix-sum-i64-checked-overflow-atomic]
+at = ["unit"]
+writes = []
+when.operation = "prefix_sum_i64_overflow"
+when.samples = [42, 43]
+then.ok = false
+then.error_code = "20406"
+then.category = "invalid_input"
+then.text_output = "42,43"
+
+[cases.prefix-sum-f64-strict-and-compensated]
+at = ["unit"]
+writes = ["out"]
+when.operation = "prefix_sum_f64_compare"
+then.ok = true
+then.error_code = ""
+then.text_output = "strict_matches_sum=true|comp_end=1"
+
+[cases.arith-unset-and-staggered-overlap-rejected]
+at = ["unit"]
+writes = []
+when.operation = "arith_policy_and_overlap"
+then.ok = true
+then.error_code = ""
+then.text_output = "unset=20401|overlap=20403"
+
+[approval]
+behavior_ref = "dr2b:dbd08d6d428c"
+assurance_ref = "dr2a:ac3c953dc113"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z

@@ -1,0 +1,114 @@
+drift = "0.3"
+id = "kernels-decimal"
+intent = "Verify strict decimal parsing (including -0.00 canonicalization), half-even positive/negative ties, exact and rounded bounded division (with overflow/div-by-zero/inexact precedence), currency validation, and Money split_equal_into conservation including min_i64 in module kernels.decimal."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.decimal"
+writes = ["out"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["decimal/decimal.v", "decimal/decimal_test.v", "decimal/decimal_laws_test.v"]
+
+[cases.parse-preserves-scale-and-canonicalizes-neg-zero]
+at = ["unit"]
+writes = []
+when.operation = "parse_scale_and_neg_zero"
+when.text_arg = "12.50"
+when.text_secondary = "-0.00"
+then.ok = true
+then.error_code = ""
+then.text_output = "1250:2:12.50|0:2:0.00"
+
+[cases.parse-malformed-rejected]
+at = ["unit"]
+writes = []
+when.operation = "parse_format"
+when.text_arg = "12.3.4"
+then.ok = false
+then.error_code = "20701"
+then.category = "invalid_input"
+
+[cases.round-half-even-positive-and-negative-ties]
+at = ["unit"]
+writes = []
+when.operation = "round_half_even_ties"
+then.ok = true
+then.error_code = ""
+then.text_output = "2.2|2.4|-2.2|-2.4"
+
+[cases.divide-exact-and-rounded-success]
+at = ["unit"]
+writes = []
+when.operation = "divide_success"
+then.ok = true
+then.error_code = ""
+then.text_output = "exact=2.50|half_even=0.3333|neg_half_even=-0.3333"
+
+[cases.divide-by-zero-rejected]
+at = ["unit"]
+writes = []
+when.operation = "divide_error"
+when.text_arg = "10.00"
+when.text_secondary = "0.00"
+when.int_arg = 2
+when.flag = false
+then.ok = false
+then.error_code = "20705"
+then.category = "invalid_input"
+
+[cases.divide-exact-inexact-and-overflow-precedence]
+at = ["unit"]
+writes = []
+when.operation = "divide_inexact_and_overflow"
+then.ok = true
+then.error_code = ""
+then.text_output = "inexact=20706|overflow=20704"
+
+[cases.money-currency-mismatch-rejected]
+at = ["unit"]
+writes = []
+when.operation = "money_add"
+when.text_arg = "EUR"
+when.text_secondary = "USD"
+then.ok = false
+then.error_code = "20708"
+then.category = "conflict"
+
+[cases.money-split-equal-conserves-total]
+at = ["unit"]
+writes = ["out"]
+when.operation = "money_split"
+when.text_arg = "10.00"
+when.int_arg = 3
+then.ok = true
+then.error_code = ""
+then.text_output = "3.34,3.33,3.33"
+then.bool_output = true
+
+[cases.money-split-min-i64-exact-conservation]
+at = ["unit"]
+writes = ["out"]
+when.operation = "money_split_min_i64"
+then.ok = true
+then.error_code = ""
+then.text_output = "-3074457345618258603,-3074457345618258603,-3074457345618258602"
+then.bool_output = true
+
+[cases.decimal-policy-currency-and-buffer-errors]
+at = ["unit"]
+writes = []
+when.operation = "decimal_error_codes"
+then.ok = true
+then.error_code = ""
+then.text_output = "scale=20702|round=20703|curr=20707|uninit=20709|buf=20710"
+
+[approval]
+behavior_ref = "dr2b:1775c8b8f55a"
+assurance_ref = "dr2a:165065d79145"
+by = "Lukasz Radkiewicz"
+at = 2026-12-09T19:25:09Z
