@@ -23,7 +23,7 @@ primitives.
 
 ## Constants & Policy Enums
 
-- `pub const version = '0.1.0'` — module version matching `v.mod`.
+- `pub const version` — module version string matching `v.mod`.
 - `pub enum FpMode { unset, strict, approx }` — zero value `.unset` fails closed with `err_invalid_policy`.
   - `.strict`: deterministic left-to-right IEEE-754 scalar order (`math.fma` where specified), exact reproducibility across platforms.
   - `.approx`: explicit multi-accumulator (4-way unrolled) reduction or refined approximation with documented relative/ULP bound.
@@ -65,7 +65,7 @@ lengths, aliasing, and `.reject` non-finites **before** writing any element to
 
 ### `memory.View` / `memory.MutView` Entrypoints (Zero-Copy Interop)
 `View.is_valid()` checks construction validity (not live-owner liveness).
-Following `radoxv/memory` v0.1.0 exclusivity, multi-view mutating functions
+Following `radoxv/memory` exclusivity, multi-view mutating functions
 require strictly disjoint `MutView` and `View` spans and reject any overlap
 with `err_overlap_denied`:
 - `pub fn sum_view_f64(view memory.View[f64], mode FpMode, nan_policy NanPolicy) !f64`

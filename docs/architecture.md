@@ -2,8 +2,9 @@
 
 `radoxv/kernels` is the Level-3 computational kernels and numeric foundation of
 the `radoxv` V6 ecosystem. It depends **exclusively** on `radoxv/base`
-(`base.errors`) and `radoxv/memory` (`memory`) plus pinned V 0.5.3 `vlib` and
-platform C ABI, with a strictly acyclic 5-layer internal import DAG.
+(`base.errors`) and `radoxv/memory` (`memory`) plus the pinned V `vlib`
+(`.v-version`) and platform C ABI, with a strictly acyclic 5-layer internal
+import DAG.
 
 ## 1. Repository Layout
 
@@ -40,7 +41,7 @@ docs/
   config.toml                   # Area configuration
   profiles/kernels-api@1.toml   # Typed domain profile (bool/int/num/string/array)
   contracts/kernels-*.toml      # 10 behavioural contracts (one per module)
-vlint.toml                      # Fail-closed vlint policy (gc_none = true, v_version = "0.5.3", VL040-VL046 errors)
+vlint.toml                      # Fail-closed vlint policy (gc_none = true, pinned v_version, VL040-VL046 errors)
 examples/                       # Minimal compilable usage examples
 tools/                          # Dev-only scripts, pinned tools/v-commit, and tools/drift/ (bridge, tests, runners)
 ```
@@ -65,9 +66,9 @@ radoxv/kernels:
             kernels.units   ──► base.errors, (vlib: math, time)
             kernels.decimal ──► base.errors, (vlib: math.bits)
 
-Allowed external runtime dependencies:
-  radoxv/memory (v0.1.0)    ──► radoxv/base
-  radoxv/base   (v0.2.0)    ──► (vlib only)
+Allowed external runtime dependencies (pinned in .github/workflows/ci.yml):
+  radoxv/memory             ──► radoxv/base
+  radoxv/base               ──► (vlib only)
 ```
 
 ### Runtime vs Dev Import Separation
@@ -82,7 +83,7 @@ Allowed external runtime dependencies:
 ## 3. Key Architectural Decisions
 
 ### A. Mapping the V6 `kernels.math` Surface to `kernels.arith` & `vlib/bytes` Note
-On pinned V 0.5.3, placing a subdirectory named `math/` directly under a module
+On the pinned V compiler (`.v-version`), placing a subdirectory named `math/` directly under a module
 root causes the compiler to resolve `import math` to `./math/` rather than
 `vlib/math` across the entire repository — breaking `kernels.v`,
 `kernels.numeric`, `kernels.stats`, `kernels.random`, `base.types`, and the

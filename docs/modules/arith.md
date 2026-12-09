@@ -8,7 +8,7 @@
 Implements the V6 `kernels.math` numeric slice kernel surface with explicit
 floating-point (`kernels.FpMode`), NaN (`kernels.NanPolicy`), overflow
 (`kernels.OverflowPolicy`), and aliasing (`memory.AliasPolicy`) policies.
-Named `kernels.arith` because V 0.5.3 resolves any `<root>/math/` subdirectory
+Named `kernels.arith` because the pinned V compiler (`.v-version`) resolves any `<root>/math/` subdirectory
 as shadowing `vlib/math` across the entire repository (see
 `docs/architecture.md`). All functions perform **0 heap allocations on the
 success path**.

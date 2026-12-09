@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| `0.1.x` | Yes |
+| Latest release | Yes |
 
 ## Reporting a Vulnerability
 
@@ -20,8 +20,8 @@ a minimal reproduction, and the impact and conditions needed to trigger it.
 ## Security Model and Verification
 
 - **Minimal acyclic dependencies.** All 10 modules depend exclusively on
-  `radoxv/base`, `radoxv/memory`, V 0.5.3 `vlib`, and platform C ABI, enforced
-  by `python3 tools/check_imports.py`.
+  `radoxv/base`, `radoxv/memory`, pinned V `vlib` (`.v-version`), and platform
+  C ABI, enforced by `python3 tools/check_imports.py`.
 - **Non-cryptographic PRNG boundary.** `kernels.random` provides reproducible
   simulation PRNGs (`pcg32_v1`, `xoshiro256ss_v1`) only and must never be used
   for cryptographic keys, nonces, tokens, or authentication secrets.

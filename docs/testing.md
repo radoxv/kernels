@@ -16,7 +16,7 @@ import audits, external consumer probes, and owner-controlled DRIFT gates.
 | `make test` (`python3 tools/test.py`) | Every `*_test.v` + `examples/**/main.v` (GC default) | All unit, boundary, negative, model, and law tests pass; examples exit 0 |
 | `make lsan` | Every module `*_test.v` and `examples/*/main.v` compiled under `-gc none` with GCC ASan/LSan/UBSan | **0 leaks** (`LSAN_OPTIONS=exitcode=23`), 0 ASan/UBSan/UAF/OOB findings |
 | `make tsan` | `cpu/cpu_test.v` and `random/random_test.v` under `-gc none` with GCC ThreadSanitizer and `setarch -R` | 0 data races reported |
-| `make lint` | `vlint` 0.2.1 config and policy checks (`gc_none = true`, `v_version = "0.5.3"`, `VL007`/`VL012`/`VL040`–`VL046 = "error"`) | 0 errors and 0 warnings |
+| `make lint` | Pinned `vlint` (`.github/workflows/ci.yml`) config and policy checks (`vlint.toml`: `gc_none = true`, `VL007`/`VL012`/`VL040`–`VL046 = "error"`) | 0 errors and 0 warnings |
 | `make drift-check` | `.drift/` config, profile, and 10 module contracts | `drift check .drift` passes with 0 findings |
 | `make drift-gate` | `tools/drift/tests/` bridge suite + contract mutants (after owner approval) | All 10 contracts `verified` and mutants `killed` |
 | `make bridge-provenance` | `tools/drift/bridges/drift_v/PROVENANCE.sha256` | All vendored bridge SHA-256 digests match |

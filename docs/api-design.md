@@ -32,7 +32,7 @@ evolving the library consistently.
    `observe`, `merge`, `shuffle`) must leave observable state completely
    unchanged.
 8. **Minimal acyclic dependencies.** Depend solely on `radoxv/base`,
-   `radoxv/memory`, V 0.5.3 `vlib`, and platform C ABI, enforced by
+   `radoxv/memory`, pinned V `vlib` (`.v-version`), and platform C ABI, enforced by
    `python3 tools/check_imports.py`.
 
 ## 2. Public Naming Conventions

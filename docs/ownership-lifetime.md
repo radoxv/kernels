@@ -15,7 +15,7 @@ under `-gc none` via `make drift-gate`).
 | --- | --- | --- | --- |
 | **Pure value structs & enums (0 heap)** | `FpMode`, `OverflowPolicy`, `NanPolicy`, `KernelBackend`, `Arch`, `Feature`, `Features`, `Topology`, `CacheInfo`, `DispatchPolicy`, `DispatchChoice`, `Algorithm`, `Seed`, `Rng`, `Dimension`, `Unit`, `Quantity`, `Bytes`, `ByteUnit`, `Rate`, `RoundingMode`, `Decimal`, `DecimalContext`, `Currency`, `Money`, `FastDivider32`, `FastDivider64`, `Accumulator`, `RootMethod`, `Bracket`, `RootOptions`, `RootResult`, `Moments`, `OutOfRangePolicy`, `QuantileConfig`, `RankPolicy`, `FitOptions`, `LinearFit` | None | Freely copyable (note: copying an `Rng` forks its deterministic stream from that exact state; use `rng.split()` for independent worker streams) |
 | **Input descriptor with borrowed `string`** | `cpu.KernelCandidate` (`name string` is caller-owned input metadata only) | Caller retains ownership of `name`; `choose_kernel` returns value-only `DispatchChoice` (never borrowing `name`) | Pass by slice; valid for the duration of `choose_kernel` |
-| **Non-owning borrowed views (reused from `memory`)** | `memory.View[T]`, `memory.MutView[T]` | Never free/destroy | `View.is_valid()` checks construction validity, not live-owner liveness. Following `radoxv/memory` v0.1.0 exclusivity, multi-view arithmetic (`add_view_into_f64`, `add_assign_view_f64`) requires strictly disjoint `MutView` and `View` spans; in-place scaling uses single-handle `scale_in_place_view_f64` |
+| **Non-owning borrowed views (reused from `memory`)** | `memory.View[T]`, `memory.MutView[T]` | Never free/destroy | `View.is_valid()` checks construction validity, not live-owner liveness. Following `radoxv/memory` exclusivity, multi-view arithmetic (`add_view_into_f64`, `add_assign_view_f64`) requires strictly disjoint `MutView` and `View` spans; in-place scaling uses single-handle `scale_in_place_view_f64` |
 | **Single-owner heap containers** | `stats.Histogram`, `stats.QuantileSketch`, `stats.OlsFit` | Call `destroy()` idempotently once owned use ends | **Single owner only (copying forbidden by contract):** shallow copies alias internal slice pointers and become dangling/UAF if the original is destroyed; `QuantileSketch.destroy()` frees every inner compactor level slice before freeing the outer slice array |
 | **Owned formatted strings** | Strings returned by `Decimal.format()`, `Money.format()!`, `Currency.code()!` | Caller owns returned `string` and frees it under `-gc none` (or uses zero-alloc `format_into(mut buf []u8)` / `Currency.code_bytes()`) | Independent heap allocation per call |
 | **Errors (`IError`)** | All `base.errors.new_literal(...)` returns | Release with `base.errors.destroy_error(err)` when handling errors without propagating | Static-literal message payload (0 message string leaks; `IError` interface box itself is heap-allocated on error paths and freed by `errors.destroy_error`) |
@@ -28,7 +28,7 @@ under `-gc none` via `make drift-gate`).
 1. All `*_into` slice kernels across `kernels`, `kernels.bits`, `kernels.bytes`, and `kernels.arith` take `mut out` as their first parameter and an explicit `memory.AliasPolicy` (`.unset` fails closed with `err_invalid_policy`).
 2. Under `AliasPolicy.forbid_overlap`, any byte-range overlap between `out` and any input slice is detected in O(1) before writing a single element, returning `err_overlap_denied` with `out` completely untouched.
 3. Under `AliasPolicy.allow_overlap`, **only strictly disjoint OR identical-start in-place spans (`out.data == src.data`)** are permitted. Any partial staggered overlap (`out` overlaps an input slice with `out.data != src.data`) is rejected atomically with `err_overlap_denied` before mutating a single byte.
-4. For `memory.View`/`memory.MutView` entrypoints (`add_view_into_f64`, `add_assign_view_f64`), `radoxv/memory` v0.1.0 forbids holding overlapping `View` and `MutView` handles during mutation; therefore view operations unconditionally require strictly disjoint spans and reject any overlap with `err_overlap_denied`.
+4. For `memory.View`/`memory.MutView` entrypoints (`add_view_into_f64`, `add_assign_view_f64`), `radoxv/memory` forbids holding overlapping `View` and `MutView` handles during mutation; therefore view operations unconditionally require strictly disjoint spans and reject any overlap with `err_overlap_denied`.
 5. All `*_into` slice kernels perform **0 heap allocations on the success path** (and 0 scratch allocations on failure; only the returned `IError` box allocates on failure and must be freed with `errors.destroy_error(err)` under `-gc none`).
 
 ### B. Non-Cryptographic PRNG Concurrency (`kernels.random`)
@@ -38,7 +38,7 @@ under `-gc none` via `make drift-gate`).
 
 ### C. Heap Containers in `kernels.stats`
 1. `Histogram` pre-allocates `edges []f64` and `counts []u64` once during `new_histogram`; `observe()` and `merge()` perform **0 heap allocations**. `destroy()` frees both slices and resets `initialized = false` idempotently.
-2. `QuantileSketch` owns a pre-allocated 64-slot `levels [][]f64` table and deterministic `rng_seed`/`rng_step` state (reseeded per compaction via `kernels.random.seeded` so V 0.5.3 does not heap-promote the struct under `-gc none`). Every inner slice is sized explicitly and freed before freeing the outer `levels` slice in `destroy()` (preventing `VL016`/`VL034` leaks or UAFs).
+2. `QuantileSketch` owns a pre-allocated 64-slot `levels [][]f64` table and deterministic `rng_seed`/`rng_step` state (reseeded per compaction via `kernels.random.seeded` so the pinned V compiler does not heap-promote the struct under `-gc none`). Every inner slice is sized explicitly and freed before freeing the outer `levels` slice in `destroy()` (preventing `VL016`/`VL034` leaks or UAFs).
 3. `OlsFit` owns `coeffs []f64` (exact length `cols`). Both temporary QR matrices and `coeffs` (until ownership transfer) are freed via `defer` on every error exit path (0 leaks on rank-deficient, overflow, or NaN rejection).
 
 ---
@@ -60,10 +60,10 @@ under `-gc none` via `make drift-gate`).
 
 ---
 
-## 4. `vlint` (`VL001`–`VL046`) & V 0.5.3 `-gc none` Compliance Invariants
+## 4. `vlint` (`VL001`–`VL046`) & Pinned-V `-gc none` Compliance Invariants
 
-`vlint.toml` enforces `gc_none = true`, `v_version = "0.5.3"`, and sets
-`VL007`, `VL012`, `VL040`–`VL046` to `"error"`:
+`vlint.toml` enforces `gc_none = true`, `v_version` matching `.v-version`, and
+sets `VL007`, `VL012`, `VL040`–`VL046` to `"error"`:
 - **`VL002` / `VL003` / `VL009`:** No hidden slice/string allocations or
   unbounded `<<` growth in loops; pre-size capacities upfront.
 - **`VL006`:** Every `or {}` block handling an owned `IError` either propagates
@@ -79,8 +79,8 @@ under `-gc none` via `make drift-gate`).
   runtime bounds checks on all public indexing, safe manual inner-slice cleanup,
   and no use of borrowed views after owner destruction.
 
-### Pinned V 0.5.3 `-gc none` Escape-Analysis Note
-In V 0.5.3 (`vlib/v/transform/call_provenance_borrow.v`), unwrapping narrow-scalar
+### Pinned V `-gc none` Escape-Analysis Note
+On the pinned V baseline (`.v-version`, `vlib/v/transform/call_provenance_borrow.v`), unwrapping narrow-scalar
 Results (`!u8`, `!u16`, `!i32`, `!bool`) inside a function that also owns
 stack-allocated resource structs can cause the compiler to heap-promote
 (`memdup`) local wrappers without freeing them under `-gc none`. Isolate

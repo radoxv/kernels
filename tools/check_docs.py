@@ -97,8 +97,11 @@ def check_versions_and_ci(root: Path, errors: list[str]) -> None:
     readme = root / 'README.md'
     readme_txt = read_text(readme) if readme.is_file() else ''
     if v_ver and readme_txt:
-        if f'V {v_ver}' not in readme_txt:
-            errors.append(f'README.md: missing expected pinned V baseline "V {v_ver}"')
+        for vm in re.finditer(r'\bV\s+([0-9]+\.[0-9]+\.[0-9]+)\b', readme_txt):
+            if vm[1] != v_ver:
+                errors.append(
+                    f'README.md: mentions V {vm[1]} but .v-version pins V {v_ver}'
+                )
 
     ci_yml = root / '.github/workflows/ci.yml'
     if ci_yml.is_file():

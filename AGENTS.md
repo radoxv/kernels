@@ -1,8 +1,9 @@
 # AGENTS.md — radoxv/kernels
 
-V 0.5.3 explicit-policy computational kernels and numeric foundation library.
-`kernels.v` is the root module; `cpu`, `bits`, `bytes`, `arith`, `random`,
-`units`, `decimal`, `numeric`, and `stats` are submodules.
+Explicit-policy V computational kernels and numeric foundation library (pinned
+compiler in `.v-version` and `tools/v-commit`). `kernels.v` is the root module;
+`cpu`, `bits`, `bytes`, `arith`, `random`, `units`, `decimal`, `numeric`, and
+`stats` are submodules.
 
 ## Read by task
 

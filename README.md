@@ -1,7 +1,6 @@
 # kernels
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![V 0.5.3](https://img.shields.io/badge/V-0.5.3-5d87bf.svg)
 
 Explicit-policy computational kernels and numeric primitives for **V**:
 CPU feature/topology dispatch, portable bit and byte scanning, slice arithmetic
@@ -89,7 +88,7 @@ and online Welford moments.
 | [CPU](docs/modules/cpu.md) | `import kernels.cpu` | ISA + OS XCR0/HWCAP feature detection, logical/physical topology, probed cache line size, deterministic kernel dispatch |
 | [Bits](docs/modules/bits.md) | `import kernels.bits` | Bulk popcount, portable PEXT/PDEP (`extract`/`deposit`), table-driven Castagnoli `crc32c`, bulk bitwise ops |
 | [Bytes](docs/modules/bytes.md) | `import kernels.bytes` | Lane-exact `equal_mask`, SWAR zero-overread `find`/`find_any`, strict RFC 3629 `validate_utf8`, overlap-checked `xor_into` |
-| [Arith](docs/modules/arith.md) | `import kernels.arith` | `axpy_into`/`fma_slice_into`, Granlund-Montgomery `FastDivider32`/`FastDivider64`, `reciprocal_into`, `prefix_sum` (V6 `kernels.math` surface; named `arith` to avoid V 0.5.3 `vlib/math` shadowing) |
+| [Arith](docs/modules/arith.md) | `import kernels.arith` | `axpy_into`/`fma_slice_into`, Granlund-Montgomery `FastDivider32`/`FastDivider64`, `reciprocal_into`, `prefix_sum` (V6 `kernels.math` surface; named `arith` to avoid `vlib/math` shadowing) |
 | [Random](docs/modules/random.md) | `import kernels.random` | Versioned non-cryptographic simulation PRNG (`pcg32_v1`, `xoshiro256ss_v1`), independent `split()`, unbiased bounded sampling, distributions, Fisher-Yates `shuffle` |
 | [Units](docs/modules/units.md) | `import kernels.units` | SI/IEC dimensional `Quantity` conversions, binary vs decimal `Bytes` (`MiB` vs `MB`), checked `time.Duration` math, positive-period `Rate` |
 | [Decimal](docs/modules/decimal.md) | `import kernels.decimal` | Exact base-10 scaled `Decimal` (128-bit intermediate math), explicit `RoundingMode` & `DecimalContext`, inline ISO-4217 `Currency` & `Money` |
@@ -105,9 +104,11 @@ and online Welford moments.
 
 ## Verification & Development
 
-Toolchain: **V 0.5.3**, **`vlint` 0.2.1**, and **DRIFT 0.14.1**
-(10 contracts / 100 cases). Install `radoxv/base` 0.2.0 and `radoxv/memory`
-0.1.0 in `~/.vmodules` or check them out as siblings named `base` and `memory`.
+Pinned toolchain and dependency versions live in [`.v-version`](.v-version),
+[`tools/v-commit`](tools/v-commit), [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+(`vlint` and `v_deps`), and [`tools/drift/cli-version`](tools/drift/cli-version)
+(10 contracts / 100 cases). Install `radoxv/base` and `radoxv/memory` in
+`~/.vmodules` or check them out as siblings named `base` and `memory`.
 
 ```sh
 make check   # imports, docs and Quick Start, external probe, fmt, vet, tests,
