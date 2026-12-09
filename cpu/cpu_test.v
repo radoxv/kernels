@@ -258,7 +258,7 @@ fn test_choose_kernel_selection_and_errors() ! {
 }
 
 fn cpuinfo_has_flag(buf []u8, n int, flag string) bool {
-	if flag.len == 0 || n <= 0 {
+	if flag == '' || n <= 0 {
 		return false
 	}
 	mut line_start := 0
