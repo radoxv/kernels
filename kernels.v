@@ -12,7 +12,7 @@ import math
 import memory
 
 // version is the current library release version matching v.mod.
-pub const version = '0.1.0'
+pub const version = '0.1.1'
 
 // Local stable error codes for root module kernels (20000..20099).
 pub const err_invalid_policy = 20001
