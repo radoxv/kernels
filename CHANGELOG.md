@@ -4,6 +4,8 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+## 0.1.1 — 2026-12-10
+
 - Align `make vet` with CI coverage for tests and examples, use overflow-safe bounds in unrolled reductions, and guard the 64-bit fast divider against quotient overflow.
 
 ## 0.1.0 — 2026-12-09
