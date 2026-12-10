@@ -114,7 +114,7 @@ pub fn sum_f64(values []f64, mode FpMode, nan_policy NanPolicy) !f64 {
 		mut a2 := 0.0
 		mut a3 := 0.0
 		mut i := 0
-		for i + 4 <= values.len {
+		for values.len - i >= 4 {
 			a0 += values[i]
 			a1 += values[i + 1]
 			a2 += values[i + 2]
@@ -208,7 +208,7 @@ pub fn dot_f64(a []f64, b []f64, mode FpMode, nan_policy NanPolicy) !f64 {
 		mut a2 := 0.0
 		mut a3 := 0.0
 		mut i := 0
-		for i + 4 <= a.len {
+		for a.len - i >= 4 {
 			a0 = math.fma(a[i], b[i], a0)
 			a1 = math.fma(a[i + 1], b[i + 1], a1)
 			a2 = math.fma(a[i + 2], b[i + 2], a2)
@@ -321,7 +321,7 @@ pub fn sum_view_f64(view memory.View[f64], mode FpMode, nan_policy NanPolicy) !f
 		mut a2 := 0.0
 		mut a3 := 0.0
 		mut i := 0
-		for i + 4 <= n {
+		for n - i >= 4 {
 			a0 += unsafe { ptr[i] }
 			a1 += unsafe { ptr[i + 1] }
 			a2 += unsafe { ptr[i + 2] }
@@ -376,7 +376,7 @@ pub fn dot_view_f64(a memory.View[f64], b memory.View[f64], mode FpMode, nan_pol
 		mut a2 := 0.0
 		mut a3 := 0.0
 		mut i := 0
-		for i + 4 <= n {
+		for n - i >= 4 {
 			a0 = math.fma(unsafe { pa[i] }, unsafe { pb[i] }, a0)
 			a1 = math.fma(unsafe { pa[i + 1] }, unsafe { pb[i + 1] }, a1)
 			a2 = math.fma(unsafe { pa[i + 2] }, unsafe { pb[i + 2] }, a2)

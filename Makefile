@@ -30,8 +30,7 @@ fmt:
 	'$(V)' fmt -verify $(FMT_TARGETS)
 
 vet: vmod-shim
-	@out=$$(VMODULES='$(VMODULES_PATH)' '$(V)' vet $(FMT_TARGETS) 2>&1); \
-	if [ -n "$$out" ]; then echo "$$out" >&2; exit 1; fi
+	V='$(V)' VMODULES='$(VMODULES_PATH)' python3 tools/test.py --vet
 
 # Compile and run every module test binary AND public example directly under
 # -gc none + ASan/LSan/UBSan to verify 0 leaks without instrumenting vtest.
