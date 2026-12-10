@@ -12,7 +12,7 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["bits/bits.v", "bits/bits_test.v", "bits/bits_laws_test.v"]
+code = ["bits/bits.v", "bits/bits_simd.h", "bits/bits_test.v", "bits/bits_laws_test.v", "bits/bits_simd_test.v"]
 
 [cases.popcount-zero-and-slice]
 at = ["unit"]

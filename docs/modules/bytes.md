@@ -1,14 +1,18 @@
 # Module `kernels.bytes` (P2 — Layer 1)
 
 - **Import:** `import kernels.bytes` (when co-importing `vlib/bytes`, alias e.g. `import kernels.bytes as kbytes`)
-- **File:** `bytes/bytes.v` (`module bytes`)
+- **Files:** `bytes/bytes.v`, `bytes/bytes_simd.h` (`module bytes`)
 - **Runtime imports:** `kernels.cpu`, `memory`, `base.errors`
-- **Canonical owner of:** lane-exact byte masks (`equal_mask_8`, `equal_mask_16`, `equal_mask_32`, `equal_mask_slice`), zero-overread SWAR byte search (`find`, `find_any`, `count_byte`, `equal_bytes`, `is_ascii`), strict RFC 3629 UTF-8 validation (`validate_utf8`, `first_invalid_utf8_offset`), and overlap-checked byte transforms (`xor_into`, `and_into`, `or_into`).
+- **Canonical owner of:** lane-exact byte masks (`equal_mask_8`, `equal_mask_16`, `equal_mask_32`, `equal_mask_slice`), zero-overread SWAR/SIMD byte search (`find`, `find_any`, `count_byte`, `equal_bytes`, `is_ascii`), strict RFC 3629 UTF-8 validation (`validate_utf8`, `first_invalid_utf8_offset`), and overlap-checked byte transforms (`xor_into`, `and_into`, `or_into`).
 
 All functions perform **0 heap allocations on the success path**, use
 alignment-safe byte loads (zero UBSan unaligned-pointer traps), never read a
 single byte beyond slice bounds, and enforce the uniform `memory.AliasPolicy`
-law on output transforms. Note: inside this repository, `./bytes/` shadows
+law on output transforms. On native x86-64 GCC/Clang builds, `bytes/bytes_simd.h`
+provides bit-exact AVX2 (32-byte) and baseline SSE2 (16-byte) paths for `find`,
+`count_byte` (255-vector `sad_epu8` lane chunking), `is_ascii`, UTF-8 ASCII
+prefix skipping inside `first_invalid_utf8_offset`, `equal_bytes`, and
+`xor_into`/`and_into`/`or_into`. Note: inside this repository, `./bytes/` shadows
 `vlib/bytes` (`tools/check_imports.py` forbids bare `import bytes`); external
 consumers co-importing `vlib/bytes` alias `import kernels.bytes as kbytes`.
 

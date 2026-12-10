@@ -7,12 +7,36 @@ import memory
 
 fn test_active_backend_and_delegates() {
 	f := cpu.features()
-	b := active_backend(f)
-	if f.pointer_bits() == 64 && f.is_little_endian() {
-		assert b == .swar
+	assert simd_compiled() == cpu.simd_compiled()
+	assert active_backend(f) == backend_for(f, simd_compiled())
+
+	portable_expected := if f.pointer_bits() == 64 && f.is_little_endian() {
+		KernelBackend.swar
 	} else {
-		assert b == .scalar
+		KernelBackend.scalar
 	}
+	f_no_osxsave := cpu.synthetic_features(.amd64, cpu.feature_bit(.avx) | cpu.feature_bit(.avx2) | cpu.feature_bit(.fma),
+		false, false)
+	assert backend_for(f_no_osxsave, true) == .sse2
+	assert backend_for(f_no_osxsave, false) == portable_expected
+
+	f_sse42 := cpu.synthetic_features(.amd64, cpu.feature_bit(.sse42), false, false)
+	assert backend_for(f_sse42, true) == .sse42
+	assert backend_for(f_sse42, false) == portable_expected
+
+	f_avx2 := cpu.synthetic_features(.amd64, cpu.feature_bit(.avx) | cpu.feature_bit(.avx2),
+		true, false)
+	assert backend_for(f_avx2, true) == .avx2
+	assert backend_for(f_avx2, false) == portable_expected
+
+	f_avx2_fma := cpu.synthetic_features(.amd64, cpu.feature_bit(.avx) | cpu.feature_bit(.avx2) | cpu.feature_bit(.fma),
+		true, false)
+	assert backend_for(f_avx2_fma, true) == .avx2_fma
+	assert backend_for(f_avx2_fma, false) == portable_expected
+
+	f_arm64 := cpu.synthetic_features(.arm64, cpu.feature_bit(.neon), false, false)
+	assert backend_for(f_arm64, true) == portable_expected
+	assert backend_for(f_arm64, false) == portable_expected
 
 	msg := 'hello-kernels'.bytes()
 	defer {

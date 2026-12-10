@@ -12,6 +12,20 @@ import math
 import math.bits as mbits
 import memory
 
+#include "@VMODROOT/arith/arith_simd.h"
+
+fn C.kernels_arith_simd_axpy_strict_preflight_avx2_fma(y &f64, a f64, x &f64, n u64) u32
+fn C.kernels_arith_simd_axpy_strict_avx2_fma(y &f64, a f64, x &f64, n u64)
+fn C.kernels_arith_simd_axpy_approx_preflight_avx2(y &f64, a f64, x &f64, n u64) u32
+fn C.kernels_arith_simd_axpy_approx_avx2(y &f64, a f64, x &f64, n u64)
+fn C.kernels_arith_simd_fma_slice_strict_preflight_avx2_fma(a &f64, b &f64, c &f64, n u64) u32
+fn C.kernels_arith_simd_fma_slice_strict_avx2_fma(out &f64, a &f64, b &f64, c &f64, n u64)
+fn C.kernels_arith_simd_fma_slice_approx_preflight_avx2(a &f64, b &f64, c &f64, n u64) u32
+fn C.kernels_arith_simd_fma_slice_approx_avx2(out &f64, a &f64, b &f64, c &f64, n u64)
+
+const simd_mask_avx_avx2 = cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+const simd_mask_avx_avx2_fma = cpu.feature_bit(.avx) | cpu.feature_bit(.avx2) | cpu.feature_bit(.fma)
+
 // Local stable error codes for module kernels.arith (20400..20499).
 pub const err_invalid_policy = 20401
 pub const err_length_mismatch = 20402
@@ -48,7 +62,10 @@ fn mul_f64_unfused(a f64, b f64) f64 {
 
 // axpy_into computes y[i] = a * x[i] + y[i] with explicit FpMode, AliasPolicy, NanPolicy, and error atomicity.
 pub fn axpy_into(mut y []f64, a f64, x []f64, mode kernels.FpMode, alias_policy memory.AliasPolicy, nan_policy kernels.NanPolicy) ! {
-	_ = cpu.feature_bit(.fma)
+	axpy_into_with_mask(mut y, a, x, mode, alias_policy, nan_policy, cpu.host_dispatch_mask())!
+}
+
+fn axpy_into_with_mask(mut y []f64, a f64, x []f64, mode kernels.FpMode, alias_policy memory.AliasPolicy, nan_policy kernels.NanPolicy, mask u64) ! {
 	if mode == .unset || alias_policy == .unset || nan_policy == .unset {
 		return errors.new_literal(err_invalid_policy, .invalid_input, 'unset policy')
 	}
@@ -56,26 +73,52 @@ pub fn axpy_into(mut y []f64, a f64, x []f64, mode kernels.FpMode, alias_policy 
 		return errors.new_literal(err_length_mismatch, .invalid_input, 'slice length mismatch')
 	}
 	check_span_overlap(y.data, y.len, x.data, x.len, u64(sizeof(f64)), alias_policy)!
-	if nan_policy == .reject {
-		if !math.is_finite(a) {
-			return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite scalar a under reject policy')
-		}
-		for i := 0; i < y.len; i++ {
-			xi := x[i]
-			yi := y[i]
-			if !math.is_finite(xi) || !math.is_finite(yi) {
-				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite input under reject policy')
-			}
-			val := if mode == .strict { math.fma(a, xi, yi) } else { mul_f64_unfused(a, xi) + yi }
-			if !math.is_finite(val) {
-				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite result under reject policy')
-			}
-		}
+	if nan_policy == .reject && !math.is_finite(a) {
+		return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite scalar a under reject policy')
 	}
 	if y.len == 0 {
 		return
 	}
-	if mode == .strict {
+	use_strict_simd := mode == .strict && y.len >= 8
+		&& (mask & simd_mask_avx_avx2_fma) == simd_mask_avx_avx2_fma
+	use_approx_simd := mode == .approx && y.len >= 8
+		&& (mask & simd_mask_avx_avx2) == simd_mask_avx_avx2
+	if nan_policy == .reject {
+		if use_strict_simd {
+			if unsafe { C.kernels_arith_simd_axpy_strict_preflight_avx2_fma(&y[0], a, &x[0], u64(y.len)) } == 0 {
+				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite value under reject policy')
+			}
+		} else if use_approx_simd {
+			if unsafe { C.kernels_arith_simd_axpy_approx_preflight_avx2(&y[0], a, &x[0], u64(y.len)) } == 0 {
+				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite value under reject policy')
+			}
+		} else {
+			for i := 0; i < y.len; i++ {
+				xi := x[i]
+				yi := y[i]
+				if !math.is_finite(xi) || !math.is_finite(yi) {
+					return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite input under reject policy')
+				}
+				val := if mode == .strict {
+					math.fma(a, xi, yi)
+				} else {
+					mul_f64_unfused(a, xi) + yi
+				}
+				if !math.is_finite(val) {
+					return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite result under reject policy')
+				}
+			}
+		}
+	}
+	if use_strict_simd {
+		unsafe {
+			C.kernels_arith_simd_axpy_strict_avx2_fma(&y[0], a, &x[0], u64(y.len))
+		}
+	} else if use_approx_simd {
+		unsafe {
+			C.kernels_arith_simd_axpy_approx_avx2(&y[0], a, &x[0], u64(y.len))
+		}
+	} else if mode == .strict {
 		for i := 0; i < y.len; i++ {
 			y[i] = math.fma(a, x[i], y[i])
 		}
@@ -88,6 +131,10 @@ pub fn axpy_into(mut y []f64, a f64, x []f64, mode kernels.FpMode, alias_policy 
 
 // fma_slice_into computes out[i] = a[i] * b[i] + c[i] with explicit FpMode, AliasPolicy, NanPolicy, and error atomicity.
 pub fn fma_slice_into(mut out []f64, a []f64, b []f64, c []f64, mode kernels.FpMode, alias_policy memory.AliasPolicy, nan_policy kernels.NanPolicy) ! {
+	fma_slice_into_with_mask(mut out, a, b, c, mode, alias_policy, nan_policy, cpu.host_dispatch_mask())!
+}
+
+fn fma_slice_into_with_mask(mut out []f64, a []f64, b []f64, c []f64, mode kernels.FpMode, alias_policy memory.AliasPolicy, nan_policy kernels.NanPolicy, mask u64) ! {
 	if mode == .unset || alias_policy == .unset || nan_policy == .unset {
 		return errors.new_literal(err_invalid_policy, .invalid_input, 'unset policy')
 	}
@@ -98,28 +145,50 @@ pub fn fma_slice_into(mut out []f64, a []f64, b []f64, c []f64, mode kernels.FpM
 	check_span_overlap(out.data, out.len, a.data, a.len, elem, alias_policy)!
 	check_span_overlap(out.data, out.len, b.data, b.len, elem, alias_policy)!
 	check_span_overlap(out.data, out.len, c.data, c.len, elem, alias_policy)!
-	if nan_policy == .reject {
-		for i := 0; i < out.len; i++ {
-			ai := a[i]
-			bi := b[i]
-			ci := c[i]
-			if !math.is_finite(ai) || !math.is_finite(bi) || !math.is_finite(ci) {
-				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite input under reject policy')
-			}
-			val := if mode == .strict {
-				math.fma(ai, bi, ci)
-			} else {
-				mul_f64_unfused(ai, bi) + ci
-			}
-			if !math.is_finite(val) {
-				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite result under reject policy')
-			}
-		}
-	}
 	if out.len == 0 {
 		return
 	}
-	if mode == .strict {
+	use_strict_simd := mode == .strict && out.len >= 8
+		&& (mask & simd_mask_avx_avx2_fma) == simd_mask_avx_avx2_fma
+	use_approx_simd := mode == .approx && out.len >= 8
+		&& (mask & simd_mask_avx_avx2) == simd_mask_avx_avx2
+	if nan_policy == .reject {
+		if use_strict_simd {
+			if C.kernels_arith_simd_fma_slice_strict_preflight_avx2_fma(&a[0], &b[0], &c[0], u64(out.len)) == 0 {
+				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite value under reject policy')
+			}
+		} else if use_approx_simd {
+			if C.kernels_arith_simd_fma_slice_approx_preflight_avx2(&a[0], &b[0], &c[0], u64(out.len)) == 0 {
+				return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite value under reject policy')
+			}
+		} else {
+			for i := 0; i < out.len; i++ {
+				ai := a[i]
+				bi := b[i]
+				ci := c[i]
+				if !math.is_finite(ai) || !math.is_finite(bi) || !math.is_finite(ci) {
+					return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite input under reject policy')
+				}
+				val := if mode == .strict {
+					math.fma(ai, bi, ci)
+				} else {
+					mul_f64_unfused(ai, bi) + ci
+				}
+				if !math.is_finite(val) {
+					return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite result under reject policy')
+				}
+			}
+		}
+	}
+	if use_strict_simd {
+		unsafe {
+			C.kernels_arith_simd_fma_slice_strict_avx2_fma(&out[0], &a[0], &b[0], &c[0], u64(out.len))
+		}
+	} else if use_approx_simd {
+		unsafe {
+			C.kernels_arith_simd_fma_slice_approx_avx2(&out[0], &a[0], &b[0], &c[0], u64(out.len))
+		}
+	} else if mode == .strict {
 		for i := 0; i < out.len; i++ {
 			out[i] = math.fma(a[i], b[i], c[i])
 		}

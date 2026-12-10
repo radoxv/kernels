@@ -33,6 +33,18 @@
 #include <windows.h>
 #endif
 
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(_M_ARM64EC)
+#define KERNELS_NATIVE_X86_64 1
+#else
+#define KERNELS_NATIVE_X86_64 0
+#endif
+
+#if KERNELS_NATIVE_X86_64 && !defined(__TINYC__) && !defined(_MSC_VER) && (defined(__GNUC__) || defined(__clang__))
+#define KERNELS_HAVE_X86_64_SIMD 1
+#else
+#define KERNELS_HAVE_X86_64_SIMD 0
+#endif
+
 /* Portable ABI struct populated by kernels_cpu_probe_host (fixed-width integers only). */
 typedef struct {
 	uint32_t arch_id;         /* 0=unknown, 1=amd64, 2=arm64, 3=x86, 4=riscv64, 5=other */
@@ -50,7 +62,7 @@ typedef struct {
 	uint32_t uniform_known;   /* 1 iff uniformity was explicitly determined */
 } kernels_cpu_probe_result_t;
 
-#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#if KERNELS_NATIVE_X86_64 || defined(__i386__) || defined(_M_IX86)
 static inline void kernels_cpuidex(uint32_t leaf, uint32_t subleaf, uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
 #ifdef _MSC_VER
 	int regs[4] = {0, 0, 0, 0};
@@ -299,7 +311,7 @@ static inline void kernels_cpu_probe_isa(kernels_cpu_probe_result_t *out) {
 	}
 	memset(out, 0, sizeof(*out));
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if KERNELS_NATIVE_X86_64
 	out->arch_id = 1u;
 #elif defined(__aarch64__) || defined(_M_ARM64)
 	out->arch_id = 2u;
@@ -311,7 +323,7 @@ static inline void kernels_cpu_probe_isa(kernels_cpu_probe_result_t *out) {
 	out->arch_id = 5u;
 #endif
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if KERNELS_NATIVE_X86_64
 	{
 		uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
 		kernels_cpuidex(0u, 0u, &eax, &ebx, &ecx, &edx);
@@ -339,8 +351,8 @@ static inline void kernels_cpu_probe_isa(kernels_cpu_probe_result_t *out) {
 				}
 			}
 
-			if (out->os_avx_state) {
-				if (hw_avx) bits |= (1ull << 2); /* avx */
+			if (out->os_avx_state && hw_avx) {
+				bits |= (1ull << 2); /* avx */
 				if (hw_fma) bits |= (1ull << 4); /* fma */
 			}
 		}
@@ -349,7 +361,7 @@ static inline void kernels_cpu_probe_isa(kernels_cpu_probe_result_t *out) {
 			kernels_cpuidex(7u, 0u, &eax, &ebx, &ecx, &edx);
 			if ((ebx & (1u << 3)) != 0u) bits |= (1ull << 5); /* bmi1 */
 			if ((ebx & (1u << 8)) != 0u) bits |= (1ull << 6); /* bmi2 */
-			if (out->os_avx_state && (ebx & (1u << 5)) != 0u) {
+			if (out->os_avx_state && (bits & (1ull << 2)) != 0ull && (ebx & (1u << 5)) != 0u) {
 				bits |= (1ull << 3); /* avx2 */
 			}
 			if (out->os_avx512_state && (bits & (1ull << 3)) != 0ull && (ebx & (1u << 16)) != 0u) {
@@ -410,7 +422,7 @@ static inline void kernels_cpu_probe_topology_cache(kernels_cpu_probe_result_t *
 	}
 	memset(out, 0, sizeof(*out));
 
-#if (defined(__x86_64__) || defined(_M_X64)) && !defined(_WIN32)
+#if KERNELS_NATIVE_X86_64 && !defined(_WIN32)
 	{
 		uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
 		kernels_cpuidex(0u, 0u, &eax, &ebx, &ecx, &edx);
@@ -492,6 +504,58 @@ static inline void kernels_cpu_probe_topology_cache(kernels_cpu_probe_result_t *
 			}
 		}
 	}
+#endif
+}
+
+static inline uint32_t kernels_cpu_simd_compiled(void) {
+	return (uint32_t)KERNELS_HAVE_X86_64_SIMD;
+}
+
+#if !defined(__TINYC__) && !defined(_MSC_VER) && (defined(__GNUC__) || defined(__clang__))
+static uint64_t kernels_cpu_isa_cache_word = 0ull;
+
+static inline uint64_t kernels_cpu_isa_cache_load_or_init(kernels_cpu_probe_result_t *out_opt) {
+	uint64_t w = __atomic_load_n(&kernels_cpu_isa_cache_word, __ATOMIC_RELAXED);
+	if (w != 0ull) {
+		if (out_opt) {
+			memset(out_opt, 0, sizeof(*out_opt));
+			out_opt->feature_bits = w & 0x00ffffffffffffffull;
+			out_opt->arch_id = (uint32_t)((w >> 56) & 0xfull);
+			out_opt->os_avx_state = (uint32_t)((w >> 60) & 1ull);
+			out_opt->os_avx512_state = (uint32_t)((w >> 61) & 1ull);
+		}
+		return w;
+	}
+	kernels_cpu_probe_result_t tmp;
+	kernels_cpu_probe_result_t *target = out_opt ? out_opt : &tmp;
+	kernels_cpu_probe_isa(target);
+	w = (target->feature_bits & 0x00ffffffffffffffull)
+		| (((uint64_t)(target->arch_id & 0xfu)) << 56)
+		| (target->os_avx_state ? (1ull << 60) : 0ull)
+		| (target->os_avx512_state ? (1ull << 61) : 0ull)
+		| (1ull << 63);
+	__atomic_store_n(&kernels_cpu_isa_cache_word, w, __ATOMIC_RELAXED);
+	return w;
+}
+#endif
+
+static inline void kernels_cpu_probe_isa_cached(kernels_cpu_probe_result_t *out) {
+	if (!out) {
+		return;
+	}
+#if !defined(__TINYC__) && !defined(_MSC_VER) && (defined(__GNUC__) || defined(__clang__))
+	(void)kernels_cpu_isa_cache_load_or_init(out);
+#else
+	kernels_cpu_probe_isa(out);
+#endif
+}
+
+static inline uint64_t kernels_cpu_host_dispatch_mask(void) {
+#if KERNELS_HAVE_X86_64_SIMD
+	uint64_t w = kernels_cpu_isa_cache_load_or_init(NULL);
+	return w & 0x00ffffffffffffffull;
+#else
+	return 0ull;
 #endif
 }
 

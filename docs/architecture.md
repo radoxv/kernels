@@ -15,16 +15,23 @@ and from external `VMODULES` consumers (verified by `make ext-probe`).
 
 ```text
 kernels.v                       # Layer 2: root module `kernels` (shared policies, slice & memory.View kernels)
-cpu/                            # Layer 0: `kernels.cpu` (ISA + OS XCR0/HWCAP probing, topology, cache info, dispatch)
+kernels_f64_simd.h              # Confined x86-64 GCC/Clang AVX2/FMA f64 SIMD kernels (zero TU-wide ISA flags)
+cpu/                            # Layer 0: `kernels.cpu` (ISA + OS XCR0/HWCAP probing, atomic ISA cache, topology, cache info, dispatch)
   cpu.v
   cpu_probe.h                   # Portable C probe header (zero TU-wide ISA flags; OS XSAVE/XCR0 & sysfs/Win32 queries)
 random/                         # Layer 0: `kernels.random` (versioned non-crypto PRNG, stream splitting, unbiased sampling)
 units/                          # Layer 0: `kernels.units` (SI/IEC dimensional Quantity, Bytes, checked time.Duration, Rate)
 decimal/                        # Layer 0: `kernels.decimal` (exact 18-digit scaled Decimal, DecimalContext, Currency, Money)
 bits/                           # Layer 1: `kernels.bits` (bulk popcount, PEXT/PDEP fallbacks, CRC32C, bulk bitwise ops)
-bytes/                          # Layer 1: `kernels.bytes` (lane equal_mask, SWAR find/find_any, RFC 3629 UTF-8, xor_into)
+  bits.v
+  bits_simd.h                   # Confined x86-64 SSE4.2 CRC32C, AVX2/POPCNT popcount, and AVX2/SSE2 bulk bitwise kernels
+bytes/                          # Layer 1: `kernels.bytes` (lane equal_mask, SWAR/SIMD find, RFC 3629 UTF-8, xor_into)
+  bytes.v
+  bytes_simd.h                  # Confined x86-64 AVX2/SSE2 find, count_byte, is_ascii, UTF-8 ASCII skip, equal_bytes, bitwise
 numeric/                        # Layer 3: `kernels.numeric` (Neumaier Accumulator, pairwise/Dot2 reductions, Welford, Brent/bisection)
 arith/                          # Layer 4: `kernels.arith` (V6 `kernels.math` surface: FMA/AXPY, FastDivider, reciprocal, prefix scan)
+  arith.v
+  arith_simd.h                  # Confined x86-64 AVX2+FMA (.strict) and unfused AVX2 (.approx) AXPY/FMA-slice kernels
 stats/                          # Layer 4: `kernels.stats` (Chan/Welford Moments, Histogram, deterministic KLL QuantileSketch, QR OLS)
 docs/
   architecture.md               # This document
@@ -102,14 +109,27 @@ registry name while `tools/check_imports.py` explicitly forbids bare
 co-import `import bytes as vbytes` and `import kernels.bytes as kbytes` cleanly
 (verified by `make ext-probe` executing from an isolated external temp directory).
 
-### B. Portable ISA & OS State Probing Without `VL045` / SIGILL Hazards
-- `kernels.cpu` never passes translation-unit-wide ISA flags (`-mavx`, `-mavx2`,
+### B. Portable ISA Probing & Per-Function SIMD Dispatch Without `VL045` / SIGILL Hazards
+- `radoxv/kernels` never passes translation-unit-wide ISA flags (`-mavx`, `-mavx2`,
   `-march=native`, `/arch:AVX`) via `#flag` (`vlint` `VL045`).
 - `cpu/cpu_probe.h` (included via `#include "@DIR/cpu_probe.h"`, packaged by
   `tools/package.sh`) verifies **both** hardware capability bits (CPUID on
-  x86-64, `getauxval(AT_HWCAP)` on Linux arm64, `sysctlbyname` on macOS) **and**
-  OS register-save enablement (`OSXSAVE` + `XGETBV(0)` XCR0 bits for XMM/YMM/ZMM)
-  before reporting SIMD ISA support.
+  native x86-64 excluding ARM64EC, `getauxval(AT_HWCAP)` on Linux arm64,
+  `sysctlbyname` on macOS) **and** OS register-save enablement (`OSXSAVE` +
+  `XGETBV(0)` XCR0 bits for XMM/YMM/ZMM) before reporting SIMD ISA support.
+  On GCC/Clang builds it caches the verified ISA bitmask in a single lock-free
+  relaxed-atomic `uint64_t` (assuming homogeneous ISA across cores), keeping
+  kernel dispatch overhead to a single atomic load while remaining 100% TSan-clean.
+- Hardware SIMD kernels are confined to four per-module headers
+  (`bits/bits_simd.h`, `bytes/bytes_simd.h`, `kernels_f64_simd.h`,
+  `arith/arith_simd.h`), enabled strictly under GCC/Clang on native x86-64
+  (`!__TINYC__ && !_MSC_VER && !_M_ARM64EC && __x86_64__`) with `noinline`
+  per-function `__attribute__((target(...)))` (including explicit compiler
+  contraction barriers on unfused AVX2 kernels so two-rounding semantics hold
+  even under `-march=native` / `-ffp-contract=fast`, and `_mm256_zeroupper()`
+  before return). Every header
+  also provides portable stubs so TCC, MSVC, and non-x86-64 builds execute the
+  identical scalar/SWAR reference paths with zero V/C guard drift (`VL008`).
 - `cpu.Topology` separates `logical_cores` from `physical_cores` with an
   explicit `physical_known` flag and `is_uniform` flag (never conflating SMT
   threads with physical cores or assuming uniform hybrid topologies).

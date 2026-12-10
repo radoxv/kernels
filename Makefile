@@ -17,7 +17,7 @@ FMT_TARGETS := kernels.v $(wildcard *_test.v) $(MODULE_DIRS) examples
 VMOD_ROOT := $(CURDIR)/.build/vmodules
 VMODULES_PATH := $(VMOD_ROOT):$(shell dirname '$(CURDIR)'):$(HOME)/.vmodules
 
-.PHONY: vmod-shim test fmt vet lsan tsan lint check-imports check-docs ext-probe drift-check drift-gate bridge-provenance check package clean
+.PHONY: vmod-shim test test-gcc fmt vet lsan tsan lint check-imports check-docs ext-probe ext-probe-gcc bench drift-check drift-gate drift-gate-gcc bridge-provenance check package clean
 
 vmod-shim:
 	@mkdir -p '$(VMOD_ROOT)'
@@ -25,6 +25,9 @@ vmod-shim:
 
 test: vmod-shim
 	V='$(V)' VMODULES='$(VMODULES_PATH)' python3 tools/test.py
+
+test-gcc: vmod-shim
+	V='$(V)' VMODULES='$(VMODULES_PATH)' VFLAGS="-cc gcc -cflags '-O2 -ffp-contract=off'" python3 tools/test.py
 
 fmt:
 	'$(V)' fmt -verify $(FMT_TARGETS)
@@ -80,6 +83,17 @@ ext-probe: vmod-shim
 	printf 'module main\nimport math\nimport bytes as vbytes\nimport base.errors\nimport memory\nimport kernels\nimport kernels.cpu\nimport kernels.bits\nimport kernels.bytes as kbytes\nimport kernels.arith\nimport kernels.random\nimport kernels.units\nimport kernels.decimal\nimport kernels.numeric\nimport kernels.stats\nfn probe() ! {\n\tassert math.is_finite(1.0)\n\tassert vbytes.index([u8(1), 2], [u8(2)]) == 1\n\t_ = memory.version\n\tassert kernels.version == \x27$(VERSION)\x27\n\tf := cpu.features()\n\tt := cpu.topology()\n\t_ = cpu.cache_info()\n\tassert f.pointer_bits() == 32 || f.pointer_bits() == 64\n\tassert t.logical_cores >= 1\n\t_ = kernels.active_backend(f)\n\tassert bits.crc32c([u8(`1`), `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`]) == u32(0xe3069283)\n\tassert kbytes.is_ascii([u8(`a`)])\n\td := arith.new_fast_divider_u64(7)!\n\tassert d.divide(49)! == 7\n\tmut rng := random.seeded(random.Seed{ lo: 42, hi: 1 }, .xoshiro256ss_v1)!\n\t_ = rng.next_u64()!\n\tsz := units.mib(4)!\n\tassert sz.count() == 4 * 1024 * 1024\n\tdec := decimal.parse(\x2712.50\x27)!\n\tassert dec.mantissa() == 1250 && dec.scale() == 2\n\tassert numeric.sum_compensated([1e16, 1.0, -1e16], .reject)! == 1.0\n\tmut m := stats.new_moments(.reject)!\n\tm.add(3.0)!\n\tassert m.mean()! == 3.0\n}\nfn main() {\n\tprobe() or {\n\t\terrors.destroy_error(err)\n\t\teprintln(\x27ext-probe failed\x27)\n\t\texit(1)\n\t}\n}\n' > "$$tmp/ext_probe.v"; \
 	(cd "$$tmp" && VMODULES='$(VMODULES_PATH)' '$(V)' -W run ext_probe.v && VMODULES='$(VMODULES_PATH)' '$(V)' -W -gc none run ext_probe.v)
 
+ext-probe-gcc: vmod-shim
+	@tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	printf 'module main\nimport math\nimport bytes as vbytes\nimport base.errors\nimport memory\nimport kernels\nimport kernels.cpu\nimport kernels.bits\nimport kernels.bytes as kbytes\nimport kernels.arith\nimport kernels.random\nimport kernels.units\nimport kernels.decimal\nimport kernels.numeric\nimport kernels.stats\nfn probe() ! {\n\tassert math.is_finite(1.0)\n\tassert vbytes.index([u8(1), 2], [u8(2)]) == 1\n\t_ = memory.version\n\tassert kernels.version == \x27$(VERSION)\x27\n\tf := cpu.features()\n\tt := cpu.topology()\n\t_ = cpu.cache_info()\n\tassert f.pointer_bits() == 32 || f.pointer_bits() == 64\n\tassert t.logical_cores >= 1\n\tif f.arch() == .amd64 {\n\t\tassert kernels.simd_compiled()\n\t\tassert kernels.active_backend(f) != .scalar\n\t}\n\tassert kernels.sum_f64([1.0, 2.0], .approx, .reject)! == 3.0\n\tassert bits.crc32c([u8(`1`), `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`]) == u32(0xe3069283)\n\tassert kbytes.is_ascii([u8(`a`)])\n\td := arith.new_fast_divider_u64(7)!\n\tassert d.divide(49)! == 7\n\tmut rng := random.seeded(random.Seed{ lo: 42, hi: 1 }, .xoshiro256ss_v1)!\n\t_ = rng.next_u64()!\n\tsz := units.mib(4)!\n\tassert sz.count() == 4 * 1024 * 1024\n\tdec := decimal.parse(\x2712.50\x27)!\n\tassert dec.mantissa() == 1250 && dec.scale() == 2\n\tassert numeric.sum_compensated([1e16, 1.0, -1e16], .reject)! == 1.0\n\tmut m := stats.new_moments(.reject)!\n\tm.add(3.0)!\n\tassert m.mean()! == 3.0\n}\nfn main() {\n\tprobe() or {\n\t\terrors.destroy_error(err)\n\t\teprintln(\x27ext-probe-gcc failed\x27)\n\t\texit(1)\n\t}\n}\n' > "$$tmp/ext_probe.v"; \
+	(cd "$$tmp" && VMODULES='$(VMODULES_PATH)' '$(V)' -W -cc gcc -cflags '-O2 -ffp-contract=off' run ext_probe.v && VMODULES='$(VMODULES_PATH)' '$(V)' -W -gc none -cc gcc -cflags '-O2 -ffp-contract=off' run ext_probe.v)
+
+bench: vmod-shim
+	@mkdir -p .build
+	VMODULES='$(VMODULES_PATH)' '$(V)' -prod -cc gcc -cflags '-ffp-contract=off' -o .build/simd_bench tools/bench/simd_bench.v
+	.build/simd_bench
+
 lint:
 	@test -n '$(VLINT)' || { echo 'vlint not found in PATH' >&2; exit 2; }
 	'$(VLINT)' check-config --config vlint.toml .
@@ -105,6 +119,19 @@ drift-gate: vmod-shim
 		DRIFT_RESOLVED=.build/resolved DRIFT_EVENTS=.build/events \
 		DRIFT_MUTANTS=.build/mutants.json DRIFT_MUTATION_EVENTS=.build/mut-events \
 		'$(V)' -W -gc none test tools/drift/tests
+	'$(DRIFT)' gate .drift/contracts --events .build/events \
+		--mutants .build/mutants.json --mutation-events .build/mut-events --explain
+
+drift-gate-gcc: vmod-shim
+	@test -n '$(DRIFT)' || { echo 'drift not found in PATH' >&2; exit 2; }
+	@rm -rf .build/events .build/mut-events .build/resolved
+	@mkdir -p .build/resolved .build/events .build/mut-events
+	'$(DRIFT)' show .drift/contracts --as json --out .build/resolved >/dev/null
+	'$(DRIFT)' mutants .drift/contracts --out .build/mutants.json >/dev/null
+	VJOBS=1 VMODULES='$(VMODULES_PATH):$(CURDIR)/tools/drift/bridges' DRIFT_CLI='$(DRIFT)' \
+		DRIFT_RESOLVED=.build/resolved DRIFT_EVENTS=.build/events \
+		DRIFT_MUTANTS=.build/mutants.json DRIFT_MUTATION_EVENTS=.build/mut-events \
+		'$(V)' -W -gc none -cc gcc -cflags '-O2 -ffp-contract=off' test tools/drift/tests
 	'$(DRIFT)' gate .drift/contracts --events .build/events \
 		--mutants .build/mutants.json --mutation-events .build/mut-events --explain
 

@@ -12,7 +12,9 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["kernels.v", "kernels_test.v", "kernels_laws_test.v"]
+code = [
+  "kernels.v", "kernels_f64_simd.h", "kernels_test.v", "kernels_laws_test.v", "kernels_simd_test.v",
+]
 
 [cases.dot-f64-strict-discriminates-fma]
 at = ["unit"]
@@ -111,8 +113,16 @@ then.error_code = ""
 then.int_output = 6
 then.int_secondary = 11
 
+[cases.backend-for-deterministic-selection]
+at = ["unit"]
+writes = []
+when.operation = "backend_for_selection"
+then.ok = true
+then.error_code = ""
+then.text_output = "nocmp=portable_ok|noosx=sse2|sse42=sse42|avx2=avx2|fma=avx2_fma"
+
 [approval]
-behavior_ref = "dr2b:33a3ca2b53ed"
+behavior_ref = "dr2b:fdb02c5f9af0"
 assurance_ref = "dr2a:509bbc631485"
 by = "Lukasz Radkiewicz"
-at = 2026-12-09T19:25:09Z
+at = 2026-12-10T23:40:31Z

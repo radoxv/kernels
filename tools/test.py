@@ -3,6 +3,7 @@
 import argparse
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -59,11 +60,12 @@ def main():
                 sys.stderr.buffer.write(result.stderr)
                 raise SystemExit(f'v vet failed for {path} (status {result.returncode})')
     # Use v test per file to avoid vendor/DRIFT discovery and run every native test.
+    vflags = shlex.split(os.environ.get('VFLAGS', ''))
     for path in tests:
-        subprocess.run([v,'test',str(path.relative_to(ROOT))],cwd=ROOT,env=env,check=True)
+        subprocess.run([v, *vflags, 'test', str(path.relative_to(ROOT))], cwd=ROOT, env=env, check=True)
     examples=sorted({p.parent for p in (ROOT/'examples').rglob('main.v') if eligible(p, module)})
     if not examples:
         raise SystemExit('No examples discovered')
     for directory in examples:
-        subprocess.run([v,'run',str(directory.relative_to(ROOT))],cwd=ROOT,env=env,check=True)
+        subprocess.run([v, *vflags, 'run', str(directory.relative_to(ROOT))], cwd=ROOT, env=env, check=True)
 if __name__=='__main__': main()

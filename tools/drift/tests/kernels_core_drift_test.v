@@ -4,6 +4,7 @@ import drift_v
 import base.errors
 import memory
 import kernels
+import kernels.cpu
 import math
 import x.json2
 
@@ -241,6 +242,28 @@ fn run_kernels_core_case(mut ctx drift_v.DriftContext, case_id string) ! {
 			int_out = i64(idx)
 			int_sec = i64(kernels.popcount_words(samples_u64))
 		}
+		'backend_for_selection' {
+			f_avx2_fma := cpu.synthetic_features(.amd64, cpu.feature_bit(.avx) | cpu.feature_bit(.avx2) | cpu.feature_bit(.fma),
+				true, false)
+			f_no_osx := cpu.synthetic_features(.amd64, cpu.feature_bit(.avx) | cpu.feature_bit(.avx2) | cpu.feature_bit(.fma),
+				false, false)
+			f_sse42 := cpu.synthetic_features(.amd64, cpu.feature_bit(.sse42), false,
+				false)
+			f_avx2 := cpu.synthetic_features(.amd64, cpu.feature_bit(.avx) | cpu.feature_bit(.avx2),
+				true, false)
+			b_nocmp := kernels.backend_for(f_avx2_fma, false)
+			expected_portable := if f_avx2_fma.pointer_bits() == 64 && f_avx2_fma.is_little_endian() {
+				kernels.KernelBackend.swar
+			} else {
+				kernels.KernelBackend.scalar
+			}
+			nocmp_str := if b_nocmp == expected_portable { 'portable_ok' } else { 'mismatch' }
+			b_noosx := kernels.backend_for(f_no_osx, true)
+			b_sse42 := kernels.backend_for(f_sse42, true)
+			b_avx2 := kernels.backend_for(f_avx2, true)
+			b_fma := kernels.backend_for(f_avx2_fma, true)
+			text_out = 'nocmp=${nocmp_str}|noosx=${b_noosx}|sse42=${b_sse42}|avx2=${b_avx2}|fma=${b_fma}'
+		}
 		else {
 			return error('unsupported operation: ${op}')
 		}
@@ -297,6 +320,7 @@ fn test_kernels_core_contract() ! {
 		'add-into-staggered-overlap-denied-even-under-allow',
 		'add-view-into-disjoint-and-overlap-denied',
 		'delegated-find-byte-and-popcount',
+		'backend-for-deterministic-selection',
 	]
 	outcome := drift_v.run_drift_case(drift_v.RunOptions{
 		contract: 'kernels-core'

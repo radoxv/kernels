@@ -11,14 +11,17 @@ import audits, external consumer probes, and owner-controlled DRIFT gates.
 | `make check-imports` (`python3 tools/check_imports.py`) | All production `.v` files across root, 9 submodules, and `examples/` | 0 import cycles, 0 `collections`/`data`/`flow`/`storage`/`ai`/`check`/`drift_v` production imports, strictly allow-listed `base` + `memory` + audited `vlib` |
 | `make check-docs` | Version parity, Markdown links, module doc coverage, DRIFT counts, and README Quick Start | Documentation checks pass and Quick Start compiles with `-W -gc none -check` |
 | `make ext-probe` | External `VMODULES` consumer importing `kernels`, all 9 submodules, `vlib/math`, and `vlib/bytes` | Compiles with `-W` under both default GC and `-gc none` with zero shadowing |
+| `make ext-probe-gcc` | External `VMODULES` consumer compiled with GCC `-O2 -ffp-contract=off` (SIMD active) | Compiles and links all 5 C headers under both default GC and `-gc none` |
 | `make fmt` | `kernels.v`, `*_test.v`, 9 submodules, `examples/` | 0 formatting diffs (`v fmt -verify`) |
 | `make vet` | `kernels.v`, `*_test.v`, 9 submodules, `examples/` | 0 diagnostics (empty stdout/stderr) |
 | `make test` (`python3 tools/test.py`) | Every `*_test.v` + `examples/**/main.v` (GC default) | All unit, boundary, negative, model, and law tests pass; examples exit 0 |
+| `make test-gcc` | Every `*_test.v` + `examples/**/main.v` under GCC `-O2 -ffp-contract=off` | All SIMD equivalence, downmasked tier, and law tests pass with hardware SIMD enabled |
+| `make bench` | `tools/bench/simd_bench.v` under `-prod -cc gcc -cflags '-ffp-contract=off'` | Verifies scalar-vs-SIMD exact equivalence and reports throughput/speedup |
 | `make lsan` | Every module `*_test.v` and `examples/*/main.v` compiled under `-gc none` with GCC ASan/LSan/UBSan | **0 leaks** (`LSAN_OPTIONS=exitcode=23`), 0 ASan/UBSan/UAF/OOB findings |
 | `make tsan` | `cpu/cpu_test.v` and `random/random_test.v` under `-gc none` with GCC ThreadSanitizer and `setarch -R` | 0 data races reported |
 | `make lint` | Pinned `vlint` (`.github/workflows/ci.yml`) config and policy checks (`vlint.toml`: `gc_none = true`, `VL007`/`VL012`/`VL040`–`VL046 = "error"`) | 0 errors and 0 warnings |
 | `make drift-check` | `.drift/` config, profile, and 10 module contracts | `drift check .drift` passes with 0 findings |
-| `make drift-gate` | `tools/drift/tests/` bridge suite + contract mutants (after owner approval) | All 10 contracts `verified` and mutants `killed` |
+| `make drift-gate` / `make drift-gate-gcc` | `tools/drift/tests/` bridge suite + contract mutants (TCC and GCC `-O2` SIMD) | All 10 contracts `verified` and mutants `killed` |
 | `make bridge-provenance` | `tools/drift/bridges/drift_v/PROVENANCE.sha256` | All vendored bridge SHA-256 digests match |
 
 ## Test Categories Required per Module

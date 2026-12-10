@@ -12,7 +12,7 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["bytes/bytes.v", "bytes/bytes_test.v", "bytes/bytes_laws_test.v"]
+code = ["bytes/bytes.v", "bytes/bytes_simd.h", "bytes/bytes_test.v", "bytes/bytes_laws_test.v", "bytes/bytes_simd_test.v"]
 
 [cases.equal-mask-adjacent-zero-one-lanes]
 at = ["unit"]
