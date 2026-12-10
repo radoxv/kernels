@@ -4,6 +4,18 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+## 0.2.0 — 2026-12-10
+
+Hardware SIMD backends for x86-64 GCC/Clang builds with zero translation-unit-wide ISA flags, bit-exact scalar/SWAR refinement, and lock-free atomic ISA dispatch caching.
+
+- **Breaking (0.x additive enum):** Extended `kernels.KernelBackend` with `.sse2`, `.sse42`, `.avx2`, and `.avx2_fma`; `kernels.active_backend(features)` now reflects compiled SIMD availability on native x86-64 GCC/Clang builds (returning `.swar`/`.scalar` when SIMD is not compiled, such as under TCC or MSVC).
+- `kernels.cpu`: Added lock-free relaxed-atomic ISA caching in `cpu/cpu_probe.h` for GCC/Clang builds (verified race-free under TSan), excluded `_M_ARM64EC` from x86-64 probes, required `hw_avx` alongside `os_avx_state` before reporting hardware `avx2`/`fma`, and added `cpu.simd_compiled()` and `cpu.host_dispatch_mask()`.
+- `kernels`: Added `kernels.simd_compiled()`, pure `kernels.backend_for(features, compiled_simd)` (requiring `avx && avx2` for AVX2 selection), and confined x86-64 `kernels_f64_simd.h` (AVX2 `.approx` `sum_f64`/`sum_view_f64`, FMA `.strict` and AVX2+FMA `.approx` `dot_f64`/`dot_view_f64`, AVX2 `add_into_f64`/`scale_into_f64` and `memory.View` variants, and vectorized `.reject` finiteness preflight).
+- `kernels.bits`: Added confined `bits/bits_simd.h` (SSE4.2 `crc32c_update`, AVX2 PSHUFB nibble `popcount_bytes`/`popcount_u64_slice` with 31-vector lane-overflow guards, POPCNT word/byte popcount, and AVX2/SSE2 bulk `bitwise_*_into`).
+- `kernels.bytes`: Added confined `bytes/bytes_simd.h` (AVX2/SSE2 zero-overread `find`, `count_byte` with 255-vector `sad_epu8` chunking, `is_ascii`, UTF-8 ASCII prefix skip in `first_invalid_utf8_offset`, `equal_bytes`, and `xor_into`/`and_into`/`or_into`).
+- `kernels.arith`: Added confined `arith/arith_simd.h` (`target("avx2,fma")` for `.strict` and `target("avx2")` with explicit compiler contraction barriers for unfused `.approx` `axpy_into` and `fma_slice_into` with vectorized `.reject` preflight).
+- Verification & benchmarks: Added downmasked tier equivalence suites (`*_simd_test.v`), `tools/bench/simd_bench.v` (`make bench`), `VFLAGS` passthrough in `tools/test.py`, `make test-gcc`, `make ext-probe-gcc`, `make drift-gate-gcc`, and a `gcc-simd` CI job in `.github/workflows/ci.yml`.
+
 ## 0.1.1 — 2026-12-10
 
 - Align `make vet` with CI coverage for tests and examples, use overflow-safe bounds in unrolled reductions, and guard the 64-bit fast divider against quotient overflow.

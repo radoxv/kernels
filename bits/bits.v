@@ -4,8 +4,24 @@
 module bits
 
 import base.errors
+import kernels.cpu
 import math.bits as mbits
 import memory
+
+#include "@VMODROOT/bits/bits_simd.h"
+
+fn C.kernels_bits_simd_crc32c_sse42(crc u32, data &u8, n u64) u32
+fn C.kernels_bits_simd_popcount_u64_popcnt(words &u64, n u64) u64
+fn C.kernels_bits_simd_popcount_bytes_popcnt(data &u8, n u64) u64
+fn C.kernels_bits_simd_popcount_bytes_avx2(data &u8, n u64) u64
+fn C.kernels_bits_simd_and_avx2(out &u64, a &u64, b &u64, n u64)
+fn C.kernels_bits_simd_or_avx2(out &u64, a &u64, b &u64, n u64)
+fn C.kernels_bits_simd_xor_avx2(out &u64, a &u64, b &u64, n u64)
+fn C.kernels_bits_simd_not_avx2(out &u64, a &u64, n u64)
+fn C.kernels_bits_simd_and_sse2(out &u64, a &u64, b &u64, n u64)
+fn C.kernels_bits_simd_or_sse2(out &u64, a &u64, b &u64, n u64)
+fn C.kernels_bits_simd_xor_sse2(out &u64, a &u64, b &u64, n u64)
+fn C.kernels_bits_simd_not_sse2(out &u64, a &u64, n u64)
 
 // Local stable error codes for module kernels.bits (20200..20299).
 pub const err_length_mismatch = 20201
@@ -285,8 +301,14 @@ pub fn popcount_u32(word u32) int {
 	return mbits.ones_count_32(word)
 }
 
-// popcount_u64_slice returns the total set bit count across all elements of words.
-pub fn popcount_u64_slice(words []u64) u64 {
+fn popcount_u64_slice_with_mask(words []u64, mask u64) u64 {
+	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+	if words.len >= 16 && (mask & avx2_mask) == avx2_mask {
+		return C.kernels_bits_simd_popcount_bytes_avx2(&u8(words.data), u64(words.len) * 8)
+	}
+	if words.len > 0 && (mask & cpu.feature_bit(.popcnt)) != 0 {
+		return C.kernels_bits_simd_popcount_u64_popcnt(&u64(words.data), u64(words.len))
+	}
 	mut total := u64(0)
 	for w in words {
 		total += u64(mbits.ones_count_64(w))
@@ -294,8 +316,19 @@ pub fn popcount_u64_slice(words []u64) u64 {
 	return total
 }
 
-// popcount_bytes returns the total set bit count across all bytes of data (0 overread).
-pub fn popcount_bytes(data []u8) u64 {
+// popcount_u64_slice returns the total set bit count across all elements of words.
+pub fn popcount_u64_slice(words []u64) u64 {
+	return popcount_u64_slice_with_mask(words, cpu.host_dispatch_mask())
+}
+
+fn popcount_bytes_with_mask(data []u8, mask u64) u64 {
+	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+	if data.len >= 64 && (mask & avx2_mask) == avx2_mask {
+		return C.kernels_bits_simd_popcount_bytes_avx2(&u8(data.data), u64(data.len))
+	}
+	if data.len >= 16 && (mask & cpu.feature_bit(.popcnt)) != 0 {
+		return C.kernels_bits_simd_popcount_bytes_popcnt(&u8(data.data), u64(data.len))
+	}
 	mut total := u64(0)
 	mut i := 0
 	for data.len - i >= 8 {
@@ -311,6 +344,11 @@ pub fn popcount_bytes(data []u8) u64 {
 		i++
 	}
 	return total
+}
+
+// popcount_bytes returns the total set bit count across all bytes of data (0 overread).
+pub fn popcount_bytes(data []u8) u64 {
+	return popcount_bytes_with_mask(data, cpu.host_dispatch_mask())
 }
 
 // extract_u64 packs bits of word selected by mask contiguously into the lowest bits (PEXT).
@@ -361,13 +399,20 @@ pub fn crc32c_init() u32 {
 	return crc32c_init_value
 }
 
-// crc32c_update incrementally folds data into running CRC32C register crc.
-pub fn crc32c_update(crc u32, data []u8) u32 {
+fn crc32c_update_with_mask(crc u32, data []u8, mask u64) u32 {
+	if data.len >= 8 && (mask & cpu.feature_bit(.sse42)) != 0 {
+		return C.kernels_bits_simd_crc32c_sse42(crc, &u8(data.data), u64(data.len))
+	}
 	mut c := crc
 	for b in data {
 		c = (c >> 8) ^ crc32c_table[u8(c ^ u32(b))]
 	}
 	return c
+}
+
+// crc32c_update incrementally folds data into running CRC32C register crc.
+pub fn crc32c_update(crc u32, data []u8) u32 {
+	return crc32c_update_with_mask(crc, data, cpu.host_dispatch_mask())
 }
 
 // crc32c_finalize applies the standard final XOR (0xffffffff) to crc.
@@ -395,8 +440,7 @@ fn check_u64_alias(out []u64, src []u64, policy memory.AliasPolicy) ! {
 	}
 }
 
-// bitwise_and_into computes out[i] = a[i] & b[i] with explicit AliasPolicy and error atomicity.
-pub fn bitwise_and_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy) ! {
+fn bitwise_and_into_with_mask(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy, mask u64, allow_simd bool) ! {
 	if policy == .unset {
 		return errors.new_literal(err_invalid_policy, .invalid_input, 'unset alias policy')
 	}
@@ -405,13 +449,26 @@ pub fn bitwise_and_into(mut out []u64, a []u64, b []u64, policy memory.AliasPoli
 	}
 	check_u64_alias(out, a, policy)!
 	check_u64_alias(out, b, policy)!
+	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+	if out.len >= 4 && (mask & avx2_mask) == avx2_mask {
+		C.kernels_bits_simd_and_avx2(&u64(out.data), &u64(a.data), &u64(b.data), u64(out.len))
+		return
+	}
+	if out.len >= 4 && allow_simd {
+		C.kernels_bits_simd_and_sse2(&u64(out.data), &u64(a.data), &u64(b.data), u64(out.len))
+		return
+	}
 	for i := 0; i < out.len; i++ {
 		out[i] = a[i] & b[i]
 	}
 }
 
-// bitwise_or_into computes out[i] = a[i] | b[i] with explicit AliasPolicy and error atomicity.
-pub fn bitwise_or_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy) ! {
+// bitwise_and_into computes out[i] = a[i] & b[i] with explicit AliasPolicy and error atomicity.
+pub fn bitwise_and_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy) ! {
+	bitwise_and_into_with_mask(mut out, a, b, policy, cpu.host_dispatch_mask(), cpu.simd_compiled())!
+}
+
+fn bitwise_or_into_with_mask(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy, mask u64, allow_simd bool) ! {
 	if policy == .unset {
 		return errors.new_literal(err_invalid_policy, .invalid_input, 'unset alias policy')
 	}
@@ -420,13 +477,26 @@ pub fn bitwise_or_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolic
 	}
 	check_u64_alias(out, a, policy)!
 	check_u64_alias(out, b, policy)!
+	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+	if out.len >= 4 && (mask & avx2_mask) == avx2_mask {
+		C.kernels_bits_simd_or_avx2(&u64(out.data), &u64(a.data), &u64(b.data), u64(out.len))
+		return
+	}
+	if out.len >= 4 && allow_simd {
+		C.kernels_bits_simd_or_sse2(&u64(out.data), &u64(a.data), &u64(b.data), u64(out.len))
+		return
+	}
 	for i := 0; i < out.len; i++ {
 		out[i] = a[i] | b[i]
 	}
 }
 
-// bitwise_xor_into computes out[i] = a[i] ^ b[i] with explicit AliasPolicy and error atomicity.
-pub fn bitwise_xor_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy) ! {
+// bitwise_or_into computes out[i] = a[i] | b[i] with explicit AliasPolicy and error atomicity.
+pub fn bitwise_or_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy) ! {
+	bitwise_or_into_with_mask(mut out, a, b, policy, cpu.host_dispatch_mask(), cpu.simd_compiled())!
+}
+
+fn bitwise_xor_into_with_mask(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy, mask u64, allow_simd bool) ! {
 	if policy == .unset {
 		return errors.new_literal(err_invalid_policy, .invalid_input, 'unset alias policy')
 	}
@@ -435,13 +505,26 @@ pub fn bitwise_xor_into(mut out []u64, a []u64, b []u64, policy memory.AliasPoli
 	}
 	check_u64_alias(out, a, policy)!
 	check_u64_alias(out, b, policy)!
+	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+	if out.len >= 4 && (mask & avx2_mask) == avx2_mask {
+		C.kernels_bits_simd_xor_avx2(&u64(out.data), &u64(a.data), &u64(b.data), u64(out.len))
+		return
+	}
+	if out.len >= 4 && allow_simd {
+		C.kernels_bits_simd_xor_sse2(&u64(out.data), &u64(a.data), &u64(b.data), u64(out.len))
+		return
+	}
 	for i := 0; i < out.len; i++ {
 		out[i] = a[i] ^ b[i]
 	}
 }
 
-// bitwise_not_into computes out[i] = ~a[i] with explicit AliasPolicy and error atomicity.
-pub fn bitwise_not_into(mut out []u64, a []u64, policy memory.AliasPolicy) ! {
+// bitwise_xor_into computes out[i] = a[i] ^ b[i] with explicit AliasPolicy and error atomicity.
+pub fn bitwise_xor_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy) ! {
+	bitwise_xor_into_with_mask(mut out, a, b, policy, cpu.host_dispatch_mask(), cpu.simd_compiled())!
+}
+
+fn bitwise_not_into_with_mask(mut out []u64, a []u64, policy memory.AliasPolicy, mask u64, allow_simd bool) ! {
 	if policy == .unset {
 		return errors.new_literal(err_invalid_policy, .invalid_input, 'unset alias policy')
 	}
@@ -449,9 +532,23 @@ pub fn bitwise_not_into(mut out []u64, a []u64, policy memory.AliasPolicy) ! {
 		return errors.new_literal(err_length_mismatch, .invalid_input, 'slice length mismatch')
 	}
 	check_u64_alias(out, a, policy)!
+	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+	if out.len >= 4 && (mask & avx2_mask) == avx2_mask {
+		C.kernels_bits_simd_not_avx2(&u64(out.data), &u64(a.data), u64(out.len))
+		return
+	}
+	if out.len >= 4 && allow_simd {
+		C.kernels_bits_simd_not_sse2(&u64(out.data), &u64(a.data), u64(out.len))
+		return
+	}
 	for i := 0; i < out.len; i++ {
 		out[i] = ~a[i]
 	}
+}
+
+// bitwise_not_into computes out[i] = ~a[i] with explicit AliasPolicy and error atomicity.
+pub fn bitwise_not_into(mut out []u64, a []u64, policy memory.AliasPolicy) ! {
+	bitwise_not_into_with_mask(mut out, a, policy, cpu.host_dispatch_mask(), cpu.simd_compiled())!
 }
 
 // find_first_set_u64_slice returns the 0-based bit index of the lowest set bit across words, or none.

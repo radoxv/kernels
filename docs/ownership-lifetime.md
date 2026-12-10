@@ -3,7 +3,7 @@
 This document specifies the memory ownership, `-gc none` cleanup, concurrency,
 floating-point/ISA discipline, and error-atomicity contracts for
 `radoxv/kernels` under both **V default GC** and **`-gc none`** (0 leaks and 0
-ASan/UBSan findings verified on Linux x86-64 across all 20 native module test
+ASan/UBSan findings verified on Linux x86-64 across all native module test
 suites and `examples/basic` via `make lsan`; DRIFT bridge adapters run separately
 under `-gc none` via `make drift-gate`).
 

@@ -18,7 +18,7 @@ fn oracle_sum_f64_4way(xs []f64) f64 {
 	mut a2 := 0.0
 	mut a3 := 0.0
 	mut i := 0
-	for i + 4 <= xs.len {
+	for xs.len - i >= 4 {
 		a0 += xs[i]
 		a1 += xs[i + 1]
 		a2 += xs[i + 2]
@@ -41,12 +41,34 @@ fn oracle_dot_f64_strict(a []f64, b []f64) f64 {
 	return acc
 }
 
+fn oracle_dot_f64_4way(a []f64, b []f64) f64 {
+	mut a0 := 0.0
+	mut a1 := 0.0
+	mut a2 := 0.0
+	mut a3 := 0.0
+	mut i := 0
+	for a.len - i >= 4 {
+		a0 = math.fma(a[i], b[i], a0)
+		a1 = math.fma(a[i + 1], b[i + 1], a1)
+		a2 = math.fma(a[i + 2], b[i + 2], a2)
+		a3 = math.fma(a[i + 3], b[i + 3], a3)
+		i += 4
+	}
+	mut tail := 0.0
+	for i < a.len {
+		tail = math.fma(a[i], b[i], tail)
+		i++
+	}
+	return ((a0 + a1) + (a2 + a3)) + tail
+}
+
 fn test_law_scalar_refinement_lengths_0_to_129() ! {
 	mut seed := u64(0x9e3779b97f4a7c15)
 	for n := 0; n <= 129; n++ {
 		mut a := []f64{len: n}
 		mut b := []f64{len: n}
 		mut out := []f64{len: n}
+		mut vout_buf := []f64{len: n}
 		for i := 0; i < n; i++ {
 			seed = seed * u64(6364136223846793005) + u64(1442695040888963407)
 			a[i] = f64(i64(seed >> 32)) * 1e-6
@@ -57,21 +79,46 @@ fn test_law_scalar_refinement_lengths_0_to_129() ! {
 		assert math.f64_bits(sum_f64(a, .approx, .reject)!) == math.f64_bits(oracle_sum_f64_4way(a))
 		assert math.f64_bits(dot_f64(a, b, .strict, .reject)!) == math.f64_bits(oracle_dot_f64_strict(a,
 			b))
+		assert math.f64_bits(dot_f64(a, b, .approx, .reject)!) == math.f64_bits(oracle_dot_f64_4way(a,
+			b))
 
 		va := unsafe { memory.unsafe_view_from_ptr[f64](a.data, n, 8)! }
 		vb := unsafe { memory.unsafe_view_from_ptr[f64](b.data, n, 8)! }
 		assert math.f64_bits(sum_view_f64(va, .strict, .reject)!) == math.f64_bits(oracle_sum_f64_strict(a))
+		assert math.f64_bits(sum_view_f64(va, .approx, .reject)!) == math.f64_bits(oracle_sum_f64_4way(a))
 		assert math.f64_bits(dot_view_f64(va, vb, .strict, .reject)!) == math.f64_bits(oracle_dot_f64_strict(a,
+			b))
+		assert math.f64_bits(dot_view_f64(va, vb, .approx, .reject)!) == math.f64_bits(oracle_dot_f64_4way(a,
 			b))
 
 		add_into_f64(mut out, a, b, .forbid_overlap, .reject)!
 		for i := 0; i < n; i++ {
 			assert math.f64_bits(out[i]) == math.f64_bits(a[i] + b[i])
 		}
+		scale_into_f64(mut out, a, 2.5, .forbid_overlap, .reject)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(out[i]) == math.f64_bits(a[i] * 2.5)
+		}
+
+		mut vout := unsafe { memory.unsafe_mut_view_from_ptr[f64](vout_buf.data, n, 8)! }
+		add_view_into_f64(mut vout, va, vb, .reject)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(vout_buf[i]) == math.f64_bits(a[i] + b[i])
+		}
+		add_assign_view_f64(mut vout, va, .reject)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(vout_buf[i]) == math.f64_bits((a[i] + b[i]) + a[i])
+		}
+		scale_in_place_view_f64(mut vout, 0.25, .reject)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(vout_buf[i]) == math.f64_bits(((a[i] + b[i]) + a[i]) * 0.25)
+		}
+
 		unsafe {
 			a.free()
 			b.free()
 			out.free()
+			vout_buf.free()
 		}
 	}
 }

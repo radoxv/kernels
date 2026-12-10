@@ -12,7 +12,7 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["arith/arith.v", "arith/arith_test.v", "arith/arith_laws_test.v"]
+code = ["arith/arith.v", "arith/arith_simd.h", "arith/arith_test.v", "arith/arith_laws_test.v", "arith/arith_simd_test.v"]
 
 [cases.axpy-strict-fma-vs-approx-discriminating]
 at = ["unit"]

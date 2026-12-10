@@ -1,14 +1,14 @@
 # Module `kernels` (P1 — Layer 2 Root)
 
 - **Import:** `import kernels`
-- **File:** `kernels.v` (`module kernels`)
+- **Files:** `kernels.v`, `kernels_f64_simd.h` (`module kernels`)
 - **Runtime imports:** `kernels.cpu`, `kernels.bits`, `kernels.bytes`, `memory`, `base.errors`, `math`
-- **Canonical owner of:** `version`, `FpMode`, `OverflowPolicy`, `NanPolicy`, `KernelBackend`, `active_backend`, high-level slice & `memory.View`/`MutView` reductions and vector ops (`sum_f64`, `sum_i64`, `dot_f64`, `add_into_f64`, `scale_into_f64`, `sum_view_f64`, `dot_view_f64`, `add_view_into_f64`, `find_byte`, `find_byte_view`, `popcount_words`, `popcount_bytes`).
+- **Canonical owner of:** `version`, `FpMode`, `OverflowPolicy`, `NanPolicy`, `KernelBackend`, `simd_compiled`, `backend_for`, `active_backend`, high-level slice & `memory.View`/`MutView` reductions and vector ops (`sum_f64`, `sum_i64`, `dot_f64`, `add_into_f64`, `scale_into_f64`, `sum_view_f64`, `dot_view_f64`, `add_view_into_f64`, `find_byte`, `find_byte_view`, `popcount_words`, `popcount_bytes`).
 
 Provides shared explicit floating-point, NaN, and integer overflow policy enums
 together with high-level slice and `memory.View` computational kernels backed
-by exact scalar reference paths and delegated `kernels.bits`/`kernels.bytes`
-primitives.
+by exact scalar reference paths, confined x86-64 GCC/Clang AVX2/FMA kernels
+(`kernels_f64_simd.h`), and delegated `kernels.bits`/`kernels.bytes` primitives.
 
 ## Error Codes (`20000..20099`)
 
@@ -31,8 +31,10 @@ primitives.
 - `pub enum NanPolicy { unset, propagate, reject }` — zero value `.unset` fails closed with `err_invalid_policy`.
   - `.reject`: rejects any `NaN` or `±Inf` input (and any non-finite intermediate/result if produced) with `err_nan_or_inf` before mutating outputs.
   - `.propagate`: follows IEEE-754 non-finite propagation rules without failing.
-- `pub enum KernelBackend { scalar, swar }` — active portable backend selected from `cpu.Features`.
-- `pub fn active_backend(features cpu.Features) KernelBackend` — pure deterministic selection (returns `.swar` when `features.pointer_bits() == 64 && features.is_little_endian()`, otherwise `.scalar`; always valid, 0 allocs).
+- `pub enum KernelBackend { scalar, swar, sse2, sse42, avx2, avx2_fma }` — informational highest-tier execution backend summary (`sse2` is the native amd64 baseline; individual kernels always dispatch independently on their own required host ISA feature bits via `cpu.host_dispatch_mask()`).
+- `pub fn simd_compiled() bool` — delegates to `cpu.simd_compiled()`, reporting whether compiled hardware SIMD kernels are active in this binary.
+- `pub fn backend_for(features cpu.Features, compiled_simd bool) KernelBackend` — pure deterministic selection from `(features, compiled_simd)`: when `compiled_simd && features.arch() == .amd64`, returns `.avx2_fma` (`avx2 && fma`), `.avx2` (`avx2`), `.sse42` (`sse42`), or `.sse2` (amd64 baseline); otherwise returns `.swar` (64-bit little-endian) or `.scalar`.
+- `pub fn active_backend(features cpu.Features) KernelBackend` — returns `backend_for(features, cpu.simd_compiled())` (informational summary; executable kernels always use host features from `cpu.host_dispatch_mask()`, never synthetic features).
 
 ## Public Operations
 

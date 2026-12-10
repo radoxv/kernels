@@ -1,6 +1,6 @@
 // Module cpu provides host CPU architecture, hardware+OS verified ISA feature detection,
 // logical vs physical topology discovery, probed cache geometry, and deterministic
-// feature dispatch with mandatory scalar fallback. Zero global mutable state.
+// feature dispatch with mandatory scalar fallback. Uses a single lock-free atomic ISA cache on GCC/Clang builds (stateless on TCC/MSVC).
 module cpu
 
 import base.errors
@@ -26,8 +26,10 @@ mut:
 	uniform_known    u32
 }
 
-fn C.kernels_cpu_probe_isa(out &C.kernels_cpu_probe_result_t)
+fn C.kernels_cpu_probe_isa_cached(out &C.kernels_cpu_probe_result_t)
 fn C.kernels_cpu_probe_topology_cache(out &C.kernels_cpu_probe_result_t)
+fn C.kernels_cpu_simd_compiled() u32
+fn C.kernels_cpu_host_dispatch_mask() u64
 
 // Local stable error codes for module kernels.cpu (20100..20199).
 pub const err_invalid_policy = 20101
@@ -151,10 +153,10 @@ fn sanitize_feature_bits(raw_bits u64, os_avx_state bool, os_avx512_state bool) 
 }
 
 // features probes the host CPU ISA and OS register-save state (CPUID/OSXSAVE/XCR0 or HWCAP/sysctl).
-// Stateless and thread-safe; 0 heap allocations.
+// Uses a lock-free atomic cache under GCC/Clang and probes statelessly under TCC/MSVC; 0 heap allocations.
 pub fn features() Features {
 	mut raw := C.kernels_cpu_probe_result_t{}
-	C.kernels_cpu_probe_isa(&raw)
+	C.kernels_cpu_probe_isa_cached(&raw)
 	avx_ok := raw.os_avx_state != 0
 	avx512_ok := avx_ok && raw.os_avx512_state != 0
 	return Features{
@@ -166,6 +168,18 @@ pub fn features() Features {
 		ptr_bits:   if runtime.is_64bit() { 64 } else { 32 }
 		host_ver:   true
 	}
+}
+
+// simd_compiled reports whether native x86-64 SIMD kernels are compiled in
+// (true on native x86-64 under GCC/Clang; false under TCC, MSVC, or non-x86-64).
+pub fn simd_compiled() bool {
+	return C.kernels_cpu_simd_compiled() != 0
+}
+
+// host_dispatch_mask returns the verified host ISA feature bitmask for kernel dispatch
+// via a lock-free atomic cache (0 heap allocations). Always returns 0 when !simd_compiled().
+pub fn host_dispatch_mask() u64 {
+	return C.kernels_cpu_host_dispatch_mask() & known_feature_mask
 }
 
 // synthetic_features constructs a sanitized Features value for cross-architecture testing,

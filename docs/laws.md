@@ -4,8 +4,24 @@ Every module in `radoxv/kernels` expresses its invariants as concrete,
 falsifiable mathematical laws verified on concrete inputs with fixed,
 reproducible seeds and independent reference oracles.
 
-Every law suite runs under **both** V default GC (`make test`)
-and **`-gc none` + ASan/LSan/UBSan (`make lsan`)**.
+Every law suite runs under **V default GC (`make test`)**, **GCC `-O2` SIMD
+(`make test-gcc`)**, and **`-gc none` + ASan/LSan/UBSan (`make lsan`)**.
+
+### Scalar-to-SIMD Equivalence Law
+Every hardware-accelerated SIMD kernel (`bits`, `bytes`, `kernels`, `arith`) is
+verified against an independent scalar/SWAR reference oracle across every
+compiled tier downmasked from `cpu.host_dispatch_mask()`:
+- **Integer, bit, and byte kernels**: **100% bit-identical** to the scalar/SWAR
+  reference across all lengths, alignments, and tails.
+- **Floating-point kernels**: **bit-identical (`math.f64_bits`) for every
+  non-NaN result** (including `±0.0`, `±Inf`, and subnormals); NaN results match
+  on NaN-ness and error-atomicity (NaN payload selection across lanes is
+  intentionally unspecified). Unfused `.approx` kernels (`axpy_into`,
+  `fma_slice_into`) compile with `target("avx2")` and explicit compiler
+  contraction barriers (`optimize("fp-contract=off")` on GCC plus inline
+  assembly optimization barriers between multiply and add for both GCC and
+  Clang) so two-rounding semantics hold even under `-march=native` or
+  `-ffp-contract=fast`.
 
 ## Per-Module Law Matrix
 

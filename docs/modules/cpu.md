@@ -3,18 +3,22 @@
 - **Import:** `import kernels.cpu`
 - **Files:** `cpu/cpu.v`, `cpu/cpu_probe.h` (`module cpu`)
 - **Runtime imports:** `base.errors`, `runtime` (vlib)
-- **Canonical owner of:** `Arch`, `Feature`, `Features`, `Topology`, `CacheInfo`, `DispatchPolicy`, `KernelCandidate`, `DispatchChoice`, `features()`, `topology()`, `cache_info()`, `choose_kernel()`.
+- **Canonical owner of:** `Arch`, `Feature`, `Features`, `Topology`, `CacheInfo`, `DispatchPolicy`, `KernelCandidate`, `DispatchChoice`, `features()`, `simd_compiled()`, `host_dispatch_mask()`, `topology()`, `cache_info()`, `choose_kernel()`.
 
 Detects host CPU architecture, hardware ISA capabilities verified against OS
-register-save state (CPUID + OSXSAVE/XCR0 on x86-64, HWCAP/sysctl on ARM64),
-logical vs physical core topology, probed cache-line geometry, and deterministic
-feature dispatch with mandatory scalar fallback. Performs **0 global mutable
-caching** (safe for concurrent calls, verified under `make tsan`) and uses
-**zero translation-unit-wide ISA compiler flags** (`vlint` `VL045`).
-`features()` calls the lightweight ISA-only probe (`kernels_cpu_probe_isa`, 0
-syscalls / 0 heap allocations); `topology()` and `cache_info()` call the
-separate OS topology/cache probe (`kernels_cpu_probe_topology_cache`, which may
-use bounded OS file descriptors or temporary Win32 buffers freed before return).
+register-save state (CPUID + OSXSAVE/XCR0 on native x86-64 excluding ARM64EC,
+HWCAP/sysctl on ARM64), logical vs physical core topology, probed cache-line
+geometry, and deterministic feature dispatch with mandatory scalar fallback.
+Uses **zero translation-unit-wide ISA compiler flags** (`vlint` `VL045`).
+On GCC/Clang builds, `features()` and `host_dispatch_mask()` read an idempotent
+single-word lock-free relaxed-atomic ISA cache (populated once from
+`kernels_cpu_probe_isa`, assuming a homogeneous ISA across cores the process may
+run on; verified race-free under `make tsan`, 0 syscalls / 0 heap allocations).
+On TCC and MSVC builds, `features()` remains uncached and `host_dispatch_mask()`
+returns `0` immediately without executing `cpuid`. `topology()` and
+`cache_info()` call the separate OS topology/cache probe
+(`kernels_cpu_probe_topology_cache`, which may use bounded OS file descriptors
+or temporary Win32 buffers freed before return).
 
 ## Error Codes (`20100..20199`)
 
@@ -44,7 +48,9 @@ combinations via struct literals:
   - `pub fn (f Features) has(feat Feature) bool`
   - `pub fn (f Features) supports_mask(mask u64) bool` — checks `(mask & ~known_feature_mask) == 0 && (f.bits() & mask) == mask`.
 - Constructor / probes:
-  - `pub fn features() Features` — probes host hardware + OS state via `cpu_probe.h` (`CPUID` + `OSXSAVE` + `XGETBV(0)` on x86-64; `getauxval(AT_HWCAP)` on Linux arm64; `sysctlbyname` on macOS) and marks `is_host_verified() == true`. Never reports `avx`/`avx2`/`fma` unless `os_avx_state() == true`; never reports `avx512f` unless `os_avx512_state() == true && has(.avx2)`.
+  - `pub fn features() Features` — probes host hardware + OS state via `cpu_probe.h` (`CPUID` + `OSXSAVE` + `XGETBV(0)` on native x86-64; `getauxval(AT_HWCAP)` on Linux arm64; `sysctlbyname` on macOS) and marks `is_host_verified() == true`. Never reports `avx`/`avx2`/`fma` unless `os_avx_state() == true`; never reports `avx512f` unless `os_avx512_state() == true && has(.avx2)`. On GCC/Clang builds the verified probe word is cached atomically in a single `uint64_t` for a single relaxed-atomic load on hot paths.
+  - `pub fn simd_compiled() bool` — reports whether x86-64 hardware SIMD kernels were compiled into this binary (`true` on native x86-64 GCC/Clang builds; `false` under TCC, MSVC, or non-x86-64 targets).
+  - `pub fn host_dispatch_mask() u64` — returns `0` immediately when `!simd_compiled()`, otherwise returns the verified host ISA feature bitmask (with OSXSAVE and `avx` prerequisites already verified) from the lock-free atomic cache for per-operation kernel dispatch.
   - `pub fn synthetic_features(arch Arch, raw_bits u64, os_avx_state bool, os_avx512_state bool) Features` — constructs a sanitized `Features` value for deterministic cross-architecture testing (strips AVX/FMA bits when `!os_avx_state`, strips AVX-512 bits when `!os_avx512_state || !avx2`, masks unknown bits) and marks `is_host_verified() == false`.
 
 ### `Topology` (value struct, 0 heap allocs)

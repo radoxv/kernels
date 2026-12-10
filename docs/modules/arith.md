@@ -1,13 +1,19 @@
 # Module `kernels.arith` (P2 — Layer 4, V6 `kernels.math` Surface)
 
 - **Import:** `import kernels.arith`
-- **File:** `arith/arith.v` (`module arith`)
+- **Files:** `arith/arith.v`, `arith/arith_simd.h` (`module arith`)
 - **Runtime imports:** `kernels.cpu`, `kernels`, `kernels.numeric`, `memory`, `base.errors`, `math`, `math.bits`
 - **Canonical owner of:** `axpy_into`, `fma_slice_into`, `FastDivider32`, `FastDivider64`, `reciprocal_into`, `prefix_sum_i64_into`, `prefix_sum_u64_into`, `prefix_sum_f64_into`, `prefix_sum_compensated_f64_into`.
 
 Implements the V6 `kernels.math` numeric slice kernel surface with explicit
 floating-point (`kernels.FpMode`), NaN (`kernels.NanPolicy`), overflow
 (`kernels.OverflowPolicy`), and aliasing (`memory.AliasPolicy`) policies.
+On native x86-64 GCC/Clang builds, `arith/arith_simd.h` accelerates `axpy_into`
+and `fma_slice_into` (including vectorized `.reject` finiteness preflight) via
+`target("avx2,fma")` for `.strict` and `target("avx2")` with explicit compiler
+contraction barriers (`optimize("fp-contract=off")` on GCC plus inline assembly
+optimization barriers between multiply and add for both GCC and Clang) for
+unfused `.approx`, preserving bit-exact IEEE-754 results for every non-NaN value.
 Named `kernels.arith` because the pinned V compiler (`.v-version`) resolves any `<root>/math/` subdirectory
 as shadowing `vlib/math` across the entire repository (see
 `docs/architecture.md`). All functions perform **0 heap allocations on the

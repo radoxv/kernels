@@ -25,10 +25,18 @@ fn probe_worker(iters int) {
 	}
 	for _ in 0 .. iters {
 		f := features()
+		sc := simd_compiled()
+		dm := host_dispatch_mask()
 		t := topology()
 		c := cache_info()
 		assert f.is_host_verified()
 		assert f.pointer_bits() == 32 || f.pointer_bits() == 64
+		if sc {
+			assert f.arch() == .amd64
+			assert dm == f.bits()
+		} else {
+			assert dm == 0
+		}
 		assert t.logical_cores >= 1
 		if t.physical_known {
 			assert t.physical_cores >= 1 && t.physical_cores <= t.logical_cores
@@ -348,4 +356,62 @@ fn test_concurrent_host_probes_tsan() {
 	t1.wait()
 	t2.wait()
 	t3.wait()
+}
+
+struct DispatchRaceResult {
+	simd bool
+	mask u64
+	bits u64
+}
+
+fn dispatch_race_worker(iters int) DispatchRaceResult {
+	first_simd := simd_compiled()
+	first_mask := host_dispatch_mask()
+	first_bits := features().bits()
+	for _ in 0 .. iters {
+		sc := simd_compiled()
+		dm := host_dispatch_mask()
+		fb := features().bits()
+		assert sc == first_simd
+		assert dm == first_mask
+		assert fb == first_bits
+	}
+	return DispatchRaceResult{
+		simd: first_simd
+		mask: first_mask
+		bits: first_bits
+	}
+}
+
+fn test_simd_compiled_and_host_dispatch_mask() {
+	sc := simd_compiled()
+	dm := host_dispatch_mask()
+	f := features()
+	if !sc {
+		assert dm == 0
+	} else {
+		assert dm == f.bits()
+		assert f.arch() == .amd64
+	}
+	assert simd_compiled() == sc
+	assert host_dispatch_mask() == dm
+}
+
+fn test_concurrent_dispatch_cache_tsan() {
+	t0 := spawn dispatch_race_worker(200)
+	t1 := spawn dispatch_race_worker(200)
+	t2 := spawn dispatch_race_worker(200)
+	t3 := spawn dispatch_race_worker(200)
+	r0 := t0.wait()
+	r1 := t1.wait()
+	r2 := t2.wait()
+	r3 := t3.wait()
+	assert r0.simd == r1.simd && r1.simd == r2.simd && r2.simd == r3.simd
+	assert r0.mask == r1.mask && r1.mask == r2.mask && r2.mask == r3.mask
+	assert r0.bits == r1.bits && r1.bits == r2.bits && r2.bits == r3.bits
+	if r0.simd {
+		assert r0.mask == r0.bits
+	} else {
+		assert r0.mask == 0
+	}
 }

@@ -1,14 +1,18 @@
 # Module `kernels.bits` (P2 — Layer 1)
 
 - **Import:** `import kernels.bits`
-- **File:** `bits/bits.v` (`module bits`)
+- **Files:** `bits/bits.v`, `bits/bits_simd.h` (`module bits`)
 - **Runtime imports:** `kernels.cpu`, `memory`, `base.errors`, `math.bits` (vlib)
 - **Canonical owner of:** bulk popcount (`popcount_u64`, `popcount_u32`, `popcount_u64_slice`, `popcount_bytes`), portable PEXT/PDEP (`extract_u64`, `deposit_u64`, `extract_u32`, `deposit_u32`), Castagnoli CRC32C (`crc32c_init`, `crc32c_update`, `crc32c_finalize`, `crc32c`), bulk bitwise slice transforms (`bitwise_and_into`, `bitwise_or_into`, `bitwise_xor_into`, `bitwise_not_into`), and `find_first_set_u64_slice`.
 
 Builds directly above `vlib/math.bits` without reimplementing scalar bit
 intrinsics, adding portable bulk bit manipulation, bit-order-stable PEXT/PDEP
-fallbacks, and compile-time 256-entry table-driven RFC 3720 / iSCSI Castagnoli
-CRC32C. All functions perform **0 heap allocations on the success path**.
+fallbacks, compile-time 256-entry table-driven RFC 3720 / iSCSI Castagnoli
+CRC32C, and confined x86-64 GCC/Clang SIMD paths (`bits/bits_simd.h`: SSE4.2
+CRC32C, AVX2 PSHUFB nibble popcount with 31-vector lane-overflow guards,
+POPCNT word/byte popcount, and AVX2/SSE2 bulk bitwise transforms). All functions
+perform **0 heap allocations on the success path** and match the scalar
+reference bit-for-bit.
 
 ## Error Codes (`20200..20299`)
 
@@ -38,7 +42,7 @@ CRC32C. All functions perform **0 heap allocations on the success path**.
 - `pub const crc32c_poly = u32(0x82f63b78)`
 - `pub const crc32c_init_value = u32(0xffffffff)`
 - `pub fn crc32c_init() u32` — returns `crc32c_init_value` (`0xffffffff`).
-- `pub fn crc32c_update(crc u32, data []u8) u32` — updates running CRC32C state across `data` using a compile-time constant 256-entry Castagnoli lookup table (0 heap allocs, 0 global mutable state).
+- `pub fn crc32c_update(crc u32, data []u8) u32` — updates running CRC32C state across `data` using the SSE4.2 hardware path on x86-64 GCC/Clang builds or a compile-time constant 256-entry Castagnoli lookup table fallback (0 heap allocs, 0 global mutable state).
 - `pub fn crc32c_finalize(crc u32) u32` — returns `crc ^ u32(0xffffffff)`.
 - `pub fn crc32c(data []u8) u32` — `crc32c_finalize(crc32c_update(crc32c_init(), data))`. Standard check vector: `crc32c("123456789".bytes()) == u32(0xe3069283)`.
 

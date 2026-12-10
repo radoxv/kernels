@@ -23,7 +23,7 @@ All 10 contracts use the typed `kernels-api@1` profile
 
 | Contract file | Module | Code binding | Core verified properties |
 | --- | --- | --- | --- |
-| `.drift/contracts/kernels-core.toml` | `kernels` | `kernels.v`, `kernels_test.v`, `kernels_laws_test.v` | Strict dot product, NaN rejection vs propagation, `sum_i64` checked/saturating/wrapping policies, `.forbid_overlap` error atomicity on `add_into_f64`, `.unset` policy rejection, delegated `find_byte`/`popcount_words` |
+| `.drift/contracts/kernels-core.toml` | `kernels` | `kernels.v`, `kernels_f64_simd.h`, `kernels_test.v`, `kernels_laws_test.v`, `kernels_simd_test.v` | Strict dot product, NaN rejection vs propagation, `sum_i64` checked/saturating/wrapping policies, `.forbid_overlap` error atomicity on `add_into_f64`, `.unset` policy rejection, deterministic `backend_for`, delegated `find_byte`/`popcount_words` |
 | `.drift/contracts/kernels-cpu.toml` | `kernels.cpu` | `cpu/**` | Host probe invariants (`logical_cores >= 1`, `avx2 => os_avx_state`), `choose_kernel` priority & feature-subset selection, OSXSAVE-absent rejection of AVX2 candidate, mandatory scalar fallback, `.unset` policy & missing-fallback rejection |
 | `.drift/contracts/kernels-bits.toml` | `kernels.bits` | `bits/**` | Popcount over words & bytes (including zero), `extract_u64`/`deposit_u64` bit order & extra-bit ignoring, Castagnoli `crc32c("123456789") == 0xE3069283` + streaming split equivalence, bulk `bitwise_xor_into` length mismatch atomicity |
 | `.drift/contracts/kernels-bytes.toml` | `kernels.bytes` | `bytes/**` | Exact lane mapping in `equal_mask_*` & length-cap rejection in `equal_mask_slice`, SWAR `find`/`find_any` across tail lengths & absence, strict RFC 3629 `validate_utf8` (valid multibyte + overlong/surrogate/truncated rejection), `xor_into` `.forbid_overlap` atomicity & `.allow_overlap` |
@@ -37,8 +37,8 @@ All 10 contracts use the typed `kernels-api@1` profile
 ## Governance Rules
 
 - All 10 contracts in `.drift/contracts/kernels-*.toml` and `.drift/config.toml`
-  are owner-approved and verified via `make drift-check` and `make drift-gate`
-  (`10/10 green, 10/10 current, 100 verified`).
+  require owner approval and verification via `make drift-check` and `make drift-gate`
+  (all 10 contracts must be green, current, and verified before release).
 - **Owner-only approval:** agents never execute `drift approve` on behalf of
   the owner, never fabricate `tools/drift/cli.sha256`, and never emit fake
   event shards or receipts.

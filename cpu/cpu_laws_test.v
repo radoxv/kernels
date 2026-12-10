@@ -68,3 +68,17 @@ fn test_law_choose_kernel_deterministic_tie_break() ! {
 	c_scalar := choose_kernel(f_avx2, candidates, .force_scalar)!
 	assert c_scalar.id == 10 && c_scalar.used_fallback
 }
+
+fn test_law_host_dispatch_mask_invariants() {
+	sc := simd_compiled()
+	dm := host_dispatch_mask()
+	f := features()
+	assert (dm & ~known_feature_mask) == 0
+	assert f.supports_mask(dm)
+	if sc {
+		assert dm == f.bits()
+		assert f.arch() == .amd64
+	} else {
+		assert dm == 0
+	}
+}
