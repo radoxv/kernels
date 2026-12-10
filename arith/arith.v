@@ -262,6 +262,9 @@ pub fn new_fast_divider_u64(divisor u64) !FastDivider64 {
 	}
 	l := 64 - mbits.leading_zeros_64(divisor - 1)
 	hi := if l == 64 { u64(0) - divisor } else { (u64(1) << u64(l)) - divisor }
+	if hi >= divisor {
+		return errors.new_literal(err_overflow, .internal, 'fast divider quotient overflow')
+	}
 	q, _ := mbits.div_64(hi, 0, divisor)
 	return FastDivider64{
 		div:      divisor
