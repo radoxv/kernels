@@ -494,12 +494,23 @@ pub fn (q Quantity) unit() Unit {
 }
 
 // convert transforms q into target Unit after verifying dimensional compatibility.
+// Equal scales and offsets preserve the exact bits of a finite value.
 pub fn (q Quantity) convert(target Unit) !Quantity {
 	if !q.is_valid() || !target.is_valid() {
 		return errors.new_literal(err_invalid_unit, .invalid_input, 'invalid quantity or target unit')
 	}
 	if !q.u.dim.equals(target.dim) {
 		return errors.new_literal(err_dimension_mismatch, .invalid_input, 'dimension mismatch')
+	}
+	if q.u.scale == target.scale && q.u.offset == target.offset {
+		if !math.is_finite(q.val) {
+			return errors.new_literal(err_nan_or_inf, .invalid_input, 'conversion overflow')
+		}
+		return Quantity{
+			val:   q.val
+			u:     target
+			valid: true
+		}
 	}
 	base_val := q.val * q.u.scale + q.u.offset
 	res := (base_val - target.offset) / target.scale
