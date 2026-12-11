@@ -4,6 +4,7 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+- Enable `vlint` 0.3.2 rules (`ffi-win-proto-conflict`, `mem-vlib-log-leak`) in `vlint.toml` and link `upstream-v.md` and Assertide in `AGENTS.md`.
 - Pin `radoxv/base` v0.2.2 in both CI jobs and enable all five new `vlint` 0.3.1 rules.
 - Adopt the semantic `vlint` policy and the organization CI lint default; clean up test allocations on early returns without changing library behavior.
 
