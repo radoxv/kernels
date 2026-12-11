@@ -4,6 +4,7 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+- Pin `radoxv/base` v0.2.2 in both CI jobs and enable all five new `vlint` 0.3.1 rules.
 - Adopt the semantic `vlint` policy and the organization CI lint default; clean up test allocations on early returns without changing library behavior.
 
 ## 0.2.0 — 2026-12-10
