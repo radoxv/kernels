@@ -23,7 +23,7 @@ fn C.kernels_core_simd_scale_preflight_avx2(a &f64, factor f64, n u64) u32
 fn C.kernels_core_simd_scale_avx2(out &f64, a &f64, factor f64, n u64)
 
 // version is the current library release version matching v.mod.
-pub const version = '0.2.0'
+pub const version = '0.2.1'
 
 // Local stable error codes for root module kernels (20000..20099).
 pub const err_invalid_policy = 20001

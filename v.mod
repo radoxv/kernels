@@ -1,7 +1,7 @@
 Module {
 	name: 'kernels'
 	description: 'Explicit-policy V computational kernels and numeric foundation: CPU ISA/topology dispatch, bulk bits and byte scanning, slice arithmetic kernels, reproducible PRNG, dimensional units, exact decimal/money, compensated numerics, and online statistics'
-	version: '0.2.0'
+	version: '0.2.1'
 	license: 'MIT'
 	author: 'Lukasz Radkiewicz'
 	repo_url: 'https://github.com/radoxv/kernels'

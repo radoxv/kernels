@@ -72,7 +72,7 @@ pub struct Quantity {
 ```
 - `pub fn new_quantity(value f64, unit Unit) !Quantity` — rejects invalid `unit` (`err_invalid_unit`) or non-finite `value` (`err_nan_or_inf`).
 - `pub fn (q Quantity) is_valid() bool`, `value() f64`, `unit() Unit`.
-- `pub fn (q Quantity) convert(target Unit) !Quantity` — rejects uninitialized/invalid units, incompatible dimensions (`err_dimension_mismatch`), or non-finite result (`err_nan_or_inf`).
+- `pub fn (q Quantity) convert(target Unit) !Quantity` — rejects uninitialized/invalid quantities or units, incompatible dimensions (`err_dimension_mismatch`), and non-finite inputs or conversion overflow (`err_nan_or_inf`). When scale and offset match, it returns the target unit with the original finite value's bits unchanged, including signed zero.
 - `pub fn (q Quantity) add(other Quantity) !Quantity` — requires compatible dimensions; converts `other` into `q.unit`. Rejects with `err_affine_op_disallowed` if **either** `q` or `other` is affine (convert to Kelvin first).
 - `pub fn (q Quantity) sub(other Quantity) !Quantity` — same-dimension subtraction; rejects with `err_affine_op_disallowed` if **either** operand is affine.
 - `pub fn (q Quantity) scale(factor f64) !Quantity` — rejects affine `q` and non-finite inputs/results.

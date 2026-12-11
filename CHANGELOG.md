@@ -4,6 +4,9 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+## 0.2.1 — 2026-12-11
+
+- Preserve the exact finite value bits in `kernels.units` `Quantity.convert` when source and target have the same dimension, scale, and offset, avoiding roundoff and intermediate overflow while still rejecting invalid or non-finite inputs.
 - Enable `vlint` 0.3.2 rules (`ffi-win-proto-conflict`, `mem-vlib-log-leak`) in `vlint.toml` and link `upstream-v.md` and Assertide in `AGENTS.md`.
 - Pin `radoxv/base` v0.2.2 in both CI jobs and enable all five new `vlint` 0.3.1 rules.
 - Adopt the semantic `vlint` policy and the organization CI lint default; clean up test allocations on early returns without changing library behavior.

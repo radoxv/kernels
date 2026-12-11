@@ -1,5 +1,6 @@
 module units
 
+import base.errors
 import math
 import time
 
@@ -43,6 +44,68 @@ fn test_linear_and_affine_conversions() {
 		return
 	}
 	assert approx_eq(f_boil.value(), 212.0, 1e-12)
+}
+
+fn test_convert_same_affine_unit_preserves_bits() {
+	celsius := unit_celsius()
+	negative_zero := math.f64_from_bits(u64(0x8000000000000000))
+	for value in [1e-14, negative_zero]! {
+		q := new_quantity(value, celsius) or {
+			errors.destroy_error(err)
+			assert false
+			return
+		}
+		converted := q.convert(celsius) or {
+			errors.destroy_error(err)
+			assert false
+			return
+		}
+		assert math.f64_bits(converted.value()) == math.f64_bits(value)
+	}
+}
+
+fn test_convert_same_scaled_unit_preserves_bits() {
+	km := unit_kilometer()
+	for value in [1e-300, math.max_f64]! {
+		q := new_quantity(value, km) or {
+			errors.destroy_error(err)
+			assert false
+			return
+		}
+		converted := q.convert(km) or {
+			errors.destroy_error(err)
+			assert false
+			return
+		}
+		assert math.f64_bits(converted.value()) == math.f64_bits(value)
+	}
+}
+
+fn test_convert_rejects_invalid_and_non_finite_quantities() {
+	invalid := Quantity{}
+	if _ := invalid.convert(Unit{}) {
+		assert false
+	} else {
+		code := err.code()
+		errors.destroy_error(err)
+		assert code == err_invalid_unit
+	}
+
+	celsius := unit_celsius()
+	for value in [math.nan(), math.inf(1), math.inf(-1)]! {
+		q := Quantity{
+			val:   value
+			u:     celsius
+			valid: true
+		}
+		if _ := q.convert(celsius) {
+			assert false
+		} else {
+			code := err.code()
+			errors.destroy_error(err)
+			assert code == err_nan_or_inf
+		}
+	}
 }
 
 fn test_incompatible_and_affine_errors() {
