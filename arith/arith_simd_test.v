@@ -34,69 +34,25 @@ fn test_arith_simd_equivalence_lengths_0_to_257_and_offsets() ! {
 		}
 	}
 	mut seed := u64(0xfeedfacecafebeef)
-	a_scalar := 1.375
 	for n := 0; n <= 257; n++ {
-		mut x := []f64{len: n}
-		mut y_init := []f64{len: n}
-		mut y_ref_s := []f64{len: n}
-		mut y_ref_a := []f64{len: n}
-		mut y_got := []f64{len: n}
-		mut a := []f64{len: n}
-		mut b := []f64{len: n}
-		mut c := []f64{len: n}
-		mut f_ref_s := []f64{len: n}
-		mut f_ref_a := []f64{len: n}
-		mut f_got := []f64{len: n}
-		for i := 0; i < n; i++ {
-			seed = seed * u64(6364136223846793005) + u64(1442695040888963407)
-			x[i] = f64(i64(seed >> 32)) * 1e-7
-			seed = seed * u64(6364136223846793005) + u64(1442695040888963407)
-			y_init[i] = f64(i64(seed >> 32)) * 1e-7
-			y_ref_s[i] = y_init[i]
-			y_ref_a[i] = y_init[i]
-			a[i] = x[i]
-			b[i] = y_init[i]
-			c[i] = f64(i) * 0.125 - 2.0
-		}
-		axpy_into_with_mask(mut y_ref_s, a_scalar, x, .strict, .forbid_overlap, .reject,
-			0)!
-		axpy_into_with_mask(mut y_ref_a, a_scalar, x, .approx, .forbid_overlap, .reject,
-			0)!
-		fma_slice_into_with_mask(mut f_ref_s, a, b, c, .strict, .forbid_overlap, .reject,
-			0)!
-		fma_slice_into_with_mask(mut f_ref_a, a, b, c, .approx, .forbid_overlap, .reject,
-			0)!
+		seed = check_arith_simd_length(n, tiers, seed)!
+	}
+	check_arith_simd_offsets(tiers)!
+}
 
-		for mask in tiers {
-			for i := 0; i < n; i++ {
-				y_got[i] = y_init[i]
-			}
-			axpy_into_with_mask(mut y_got, a_scalar, x, .strict, .forbid_overlap, .reject,
-				mask)!
-			for i := 0; i < n; i++ {
-				assert math.f64_bits(y_got[i]) == math.f64_bits(y_ref_s[i])
-			}
-			for i := 0; i < n; i++ {
-				y_got[i] = y_init[i]
-			}
-			axpy_into_with_mask(mut y_got, a_scalar, x, .approx, .forbid_overlap, .reject,
-				mask)!
-			for i := 0; i < n; i++ {
-				assert math.f64_bits(y_got[i]) == math.f64_bits(y_ref_a[i])
-			}
-
-			fma_slice_into_with_mask(mut f_got, a, b, c, .strict, .forbid_overlap, .reject,
-				mask)!
-			for i := 0; i < n; i++ {
-				assert math.f64_bits(f_got[i]) == math.f64_bits(f_ref_s[i])
-			}
-			fma_slice_into_with_mask(mut f_got, a, b, c, .approx, .forbid_overlap, .reject,
-				mask)!
-			for i := 0; i < n; i++ {
-				assert math.f64_bits(f_got[i]) == math.f64_bits(f_ref_a[i])
-			}
-		}
-
+fn check_arith_simd_length(n int, tiers []u64, start_seed u64) !u64 {
+	mut x := []f64{len: n}
+	mut y_init := []f64{len: n}
+	mut y_ref_s := []f64{len: n}
+	mut y_ref_a := []f64{len: n}
+	mut y_got := []f64{len: n}
+	mut a := []f64{len: n}
+	mut b := []f64{len: n}
+	mut c := []f64{len: n}
+	mut f_ref_s := []f64{len: n}
+	mut f_ref_a := []f64{len: n}
+	mut f_got := []f64{len: n}
+	defer {
 		unsafe {
 			x.free()
 			y_init.free()
@@ -111,7 +67,62 @@ fn test_arith_simd_equivalence_lengths_0_to_257_and_offsets() ! {
 			f_got.free()
 		}
 	}
+	mut seed := start_seed
+	a_scalar := 1.375
+	for i := 0; i < n; i++ {
+		seed = seed * u64(6364136223846793005) + u64(1442695040888963407)
+		x[i] = f64(i64(seed >> 32)) * 1e-7
+		seed = seed * u64(6364136223846793005) + u64(1442695040888963407)
+		y_init[i] = f64(i64(seed >> 32)) * 1e-7
+		y_ref_s[i] = y_init[i]
+		y_ref_a[i] = y_init[i]
+		a[i] = x[i]
+		b[i] = y_init[i]
+		c[i] = f64(i) * 0.125 - 2.0
+	}
+	axpy_into_with_mask(mut y_ref_s, a_scalar, x, .strict, .forbid_overlap, .reject,
+		0)!
+	axpy_into_with_mask(mut y_ref_a, a_scalar, x, .approx, .forbid_overlap, .reject,
+		0)!
+	fma_slice_into_with_mask(mut f_ref_s, a, b, c, .strict, .forbid_overlap, .reject,
+		0)!
+	fma_slice_into_with_mask(mut f_ref_a, a, b, c, .approx, .forbid_overlap, .reject,
+		0)!
 
+	for mask in tiers {
+		for i := 0; i < n; i++ {
+			y_got[i] = y_init[i]
+		}
+		axpy_into_with_mask(mut y_got, a_scalar, x, .strict, .forbid_overlap, .reject,
+			mask)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(y_got[i]) == math.f64_bits(y_ref_s[i])
+		}
+		for i := 0; i < n; i++ {
+			y_got[i] = y_init[i]
+		}
+		axpy_into_with_mask(mut y_got, a_scalar, x, .approx, .forbid_overlap, .reject,
+			mask)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(y_got[i]) == math.f64_bits(y_ref_a[i])
+		}
+
+		fma_slice_into_with_mask(mut f_got, a, b, c, .strict, .forbid_overlap, .reject,
+			mask)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(f_got[i]) == math.f64_bits(f_ref_s[i])
+		}
+		fma_slice_into_with_mask(mut f_got, a, b, c, .approx, .forbid_overlap, .reject,
+			mask)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(f_got[i]) == math.f64_bits(f_ref_a[i])
+		}
+	}
+
+	return seed
+}
+
+fn check_arith_simd_offsets(tiers []u64) ! {
 	// Unaligned sub-slice offsets 0..7
 	mut big_x := []f64{len: 40}
 	mut big_y := []f64{len: 40}
@@ -152,11 +163,6 @@ fn test_arith_simd_fma_cancellation_witness_all_lanes() ! {
 			tiers.free()
 		}
 	}
-	w_a := 1.0 + math.exp2(-27)
-	w_x := 1.0 - math.exp2(-27)
-	w_y := -1.0
-	strict_bits := u64(0xbc90000000000000)
-	approx_bits := u64(0x0000000000000000)
 	// Test witness in vector lane 0..3 (idx 1), vector lane 4..7 (idx 5), and tail lane 8..10 (idx 9)
 	witness_indices := [1, 5, 9]
 	defer {
@@ -165,41 +171,23 @@ fn test_arith_simd_fma_cancellation_witness_all_lanes() ! {
 		}
 	}
 	for idx in witness_indices {
-		mut x := []f64{len: 11, init: 2.0}
-		mut y := []f64{len: 11, init: 3.0}
-		mut a := []f64{len: 11, init: 2.0}
-		mut b := []f64{len: 11, init: 2.0}
-		mut c := []f64{len: 11, init: 3.0}
-		mut out := []f64{len: 11}
-		x[idx] = w_x
-		a[idx] = w_a
-		b[idx] = w_x
-		c[idx] = w_y
+		check_arith_fma_witness(idx, tiers)!
+	}
+}
 
-		for mask in tiers {
-			for i := 0; i < 11; i++ {
-				y[i] = 3.0
-			}
-			y[idx] = w_y
-			axpy_into_with_mask(mut y, w_a, x, .strict, .forbid_overlap, .reject, mask)!
-			assert math.f64_bits(y[idx]) == strict_bits
-
-			for i := 0; i < 11; i++ {
-				y[i] = 3.0
-			}
-			y[idx] = w_y
-			axpy_into_with_mask(mut y, w_a, x, .approx, .forbid_overlap, .reject, mask)!
-			assert math.f64_bits(y[idx]) == approx_bits
-
-			fma_slice_into_with_mask(mut out, a, b, c, .strict, .forbid_overlap, .reject,
-				mask)!
-			assert math.f64_bits(out[idx]) == strict_bits
-
-			fma_slice_into_with_mask(mut out, a, b, c, .approx, .forbid_overlap, .reject,
-				mask)!
-			assert math.f64_bits(out[idx]) == approx_bits
-		}
-
+fn check_arith_fma_witness(idx int, tiers []u64) ! {
+	w_a := 1.0 + math.exp2(-27)
+	w_x := 1.0 - math.exp2(-27)
+	w_y := -1.0
+	strict_bits := u64(0xbc90000000000000)
+	approx_bits := u64(0x0000000000000000)
+	mut x := []f64{len: 11, init: 2.0}
+	mut y := []f64{len: 11, init: 3.0}
+	mut a := []f64{len: 11, init: 2.0}
+	mut b := []f64{len: 11, init: 2.0}
+	mut c := []f64{len: 11, init: 3.0}
+	mut out := []f64{len: 11}
+	defer {
 		unsafe {
 			x.free()
 			y.free()
@@ -208,6 +196,34 @@ fn test_arith_simd_fma_cancellation_witness_all_lanes() ! {
 			c.free()
 			out.free()
 		}
+	}
+	x[idx] = w_x
+	a[idx] = w_a
+	b[idx] = w_x
+	c[idx] = w_y
+
+	for mask in tiers {
+		for i := 0; i < 11; i++ {
+			y[i] = 3.0
+		}
+		y[idx] = w_y
+		axpy_into_with_mask(mut y, w_a, x, .strict, .forbid_overlap, .reject, mask)!
+		assert math.f64_bits(y[idx]) == strict_bits
+
+		for i := 0; i < 11; i++ {
+			y[i] = 3.0
+		}
+		y[idx] = w_y
+		axpy_into_with_mask(mut y, w_a, x, .approx, .forbid_overlap, .reject, mask)!
+		assert math.f64_bits(y[idx]) == approx_bits
+
+		fma_slice_into_with_mask(mut out, a, b, c, .strict, .forbid_overlap, .reject,
+			mask)!
+		assert math.f64_bits(out[idx]) == strict_bits
+
+		fma_slice_into_with_mask(mut out, a, b, c, .approx, .forbid_overlap, .reject,
+			mask)!
+		assert math.f64_bits(out[idx]) == approx_bits
 	}
 }
 
@@ -279,43 +295,49 @@ fn test_arith_simd_last_lane_atomicity_and_aliasing() ! {
 
 	// Exact-start in-place aliasing across lengths 8..67
 	for n := 8; n <= 67; n++ {
-		mut out := []f64{len: n}
-		mut b := []f64{len: n}
-		mut c := []f64{len: n}
-		mut ref_out := []f64{len: n}
-		for mask in tiers {
-			for i := 0; i < n; i++ {
-				out[i] = f64(i) * 0.5 + 1.0
-				b[i] = f64(i) * 0.25 + 2.0
-				c[i] = -0.5
-				ref_out[i] = out[i]
-			}
-			axpy_into_with_mask(mut ref_out, 1.5, ref_out, .strict, .allow_overlap,
-				.reject, 0)!
-			axpy_into_with_mask(mut out, 1.5, out, .strict, .allow_overlap, .reject,
-				mask)!
-			for i := 0; i < n; i++ {
-				assert math.f64_bits(out[i]) == math.f64_bits(ref_out[i])
-			}
+		check_arith_simd_aliasing(n, tiers)!
+	}
+}
 
-			// out == a == b == c
-			for i := 0; i < n; i++ {
-				out[i] = f64(i) * 0.5 + 1.0
-				ref_out[i] = out[i]
-			}
-			fma_slice_into_with_mask(mut ref_out, ref_out, ref_out, ref_out, .strict,
-				.allow_overlap, .reject, 0)!
-			fma_slice_into_with_mask(mut out, out, out, out, .strict, .allow_overlap,
-				.reject, mask)!
-			for i := 0; i < n; i++ {
-				assert math.f64_bits(out[i]) == math.f64_bits(ref_out[i])
-			}
-		}
+fn check_arith_simd_aliasing(n int, tiers []u64) ! {
+	mut out := []f64{len: n}
+	mut b := []f64{len: n}
+	mut c := []f64{len: n}
+	mut ref_out := []f64{len: n}
+	defer {
 		unsafe {
 			out.free()
 			b.free()
 			c.free()
 			ref_out.free()
+		}
+	}
+	for mask in tiers {
+		for i := 0; i < n; i++ {
+			out[i] = f64(i) * 0.5 + 1.0
+			b[i] = f64(i) * 0.25 + 2.0
+			c[i] = -0.5
+			ref_out[i] = out[i]
+		}
+		axpy_into_with_mask(mut ref_out, 1.5, ref_out, .strict, .allow_overlap,
+			.reject, 0)!
+		axpy_into_with_mask(mut out, 1.5, out, .strict, .allow_overlap, .reject,
+			mask)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(out[i]) == math.f64_bits(ref_out[i])
+		}
+
+		// out == a == b == c
+		for i := 0; i < n; i++ {
+			out[i] = f64(i) * 0.5 + 1.0
+			ref_out[i] = out[i]
+		}
+		fma_slice_into_with_mask(mut ref_out, ref_out, ref_out, ref_out, .strict,
+			.allow_overlap, .reject, 0)!
+		fma_slice_into_with_mask(mut out, out, out, out, .strict, .allow_overlap,
+			.reject, mask)!
+		for i := 0; i < n; i++ {
+			assert math.f64_bits(out[i]) == math.f64_bits(ref_out[i])
 		}
 	}
 }

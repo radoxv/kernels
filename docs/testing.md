@@ -19,7 +19,7 @@ import audits, external consumer probes, and owner-controlled DRIFT gates.
 | `make bench` | `tools/bench/simd_bench.v` under `-prod -cc gcc -cflags '-ffp-contract=off'` | Verifies scalar-vs-SIMD exact equivalence and reports throughput/speedup |
 | `make lsan` | Every module `*_test.v` and `examples/*/main.v` compiled under `-gc none` with GCC ASan/LSan/UBSan | **0 leaks** (`LSAN_OPTIONS=exitcode=23`), 0 ASan/UBSan/UAF/OOB findings |
 | `make tsan` | `cpu/cpu_test.v` and `random/random_test.v` under `-gc none` with GCC ThreadSanitizer and `setarch -R` | 0 data races reported |
-| `make lint` | Pinned `vlint` (`.github/workflows/ci.yml`) config and policy checks (`vlint.toml`: `gc_none = true`, `VL007`/`VL012`/`VL040`–`VL046 = "error"`) | 0 errors and 0 warnings |
+| `make lint` | Validate `vlint.toml` and run its semantic build, FFI, and memory rules (`gc_none = true`); organization CI uses the latest compatible release | 0 errors and 0 warnings |
 | `make drift-check` | `.drift/` config, profile, and 10 module contracts | `drift check .drift` passes with 0 findings |
 | `make drift-gate` / `make drift-gate-gcc` | `tools/drift/tests/` bridge suite + contract mutants (TCC and GCC `-O2` SIMD) | All 10 contracts `verified` and mutants `killed` |
 | `make bridge-provenance` | `tools/drift/bridges/drift_v/PROVENANCE.sha256` | All vendored bridge SHA-256 digests match |

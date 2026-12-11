@@ -106,7 +106,7 @@ and online Welford moments.
 
 Pinned toolchain and dependency versions live in [`.v-version`](.v-version),
 [`tools/v-commit`](tools/v-commit), [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-(`vlint` and `v_deps`), and [`tools/drift/cli-version`](tools/drift/cli-version)
+(`v_deps`), and [`tools/drift/cli-version`](tools/drift/cli-version)
 (10 contracts / 101 cases). Install `radoxv/base` and `radoxv/memory` in
 `~/.vmodules` or check them out as siblings named `base` and `memory`.
 
@@ -118,6 +118,7 @@ make package # source archive and SHA256SUMS in .build/dist
 
 [Organization CI](https://github.com/radoxv/.github) runs documentation checks,
 native Linux and Windows tests, and Linux sanitizer and lint checks.
+The lint job resolves the latest release compatible with `vlint.toml`.
 `make lsan` tests all modules and examples under `-gc none`; `make tsan` tests
 concurrent CPU probing and split-stream PRNG workers. The local DRIFT gate is
 separate from ordinary CI.

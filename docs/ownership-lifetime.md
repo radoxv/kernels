@@ -38,7 +38,7 @@ under `-gc none` via `make drift-gate`).
 
 ### C. Heap Containers in `kernels.stats`
 1. `Histogram` pre-allocates `edges []f64` and `counts []u64` once during `new_histogram`; `observe()` and `merge()` perform **0 heap allocations**. `destroy()` frees both slices and resets `initialized = false` idempotently.
-2. `QuantileSketch` owns a pre-allocated 64-slot `levels [][]f64` table and deterministic `rng_seed`/`rng_step` state (reseeded per compaction via `kernels.random.seeded` so the pinned V compiler does not heap-promote the struct under `-gc none`). Every inner slice is sized explicitly and freed before freeing the outer `levels` slice in `destroy()` (preventing `VL016`/`VL034` leaks or UAFs).
+2. `QuantileSketch` owns a pre-allocated 64-slot `levels [][]f64` table and deterministic `rng_seed`/`rng_step` state (reseeded per compaction via `kernels.random.seeded` so the pinned V compiler does not heap-promote the struct under `-gc none`). Every inner slice is sized explicitly and freed before freeing the outer `levels` slice in `destroy()` to prevent leaks and use-after-free.
 3. `OlsFit` owns `coeffs []f64` (exact length `cols`). Both temporary QR matrices and `coeffs` (until ownership transfer) are freed via `defer` on every error exit path (0 leaks on rank-deficient, overflow, or NaN rejection).
 
 ---
@@ -60,24 +60,27 @@ under `-gc none` via `make drift-gate`).
 
 ---
 
-## 4. `vlint` (`VL001`–`VL046`) & Pinned-V `-gc none` Compliance Invariants
+## 4. Semantic Lint Rules & Pinned-V `-gc none` Invariants
 
-`vlint.toml` enforces `gc_none = true`, `v_version` matching `.v-version`, and
-sets `VL007`, `VL012`, `VL040`–`VL046` to `"error"`:
-- **`VL002` / `VL003` / `VL009`:** No hidden slice/string allocations or
-  unbounded `<<` growth in loops; pre-size capacities upfront.
-- **`VL006`:** Every `or {}` block handling an owned `IError` either propagates
-  it or frees it via `errors.destroy_error(err)`.
-- **`VL007` (`unchecked-float-cast`):** Every `f64`/`f32` value is explicitly
+`vlint.toml` sets `gc_none = true`, matches `v_version` to `.v-version`, and
+configures the build, FFI, and memory rules. Key invariants:
+- **`mem-loop-alloc`, `mem-append-uncapped-alloc`, `mem-loop-clone-alloc`:**
+  Avoid hidden allocations and unbounded `<<` growth in loops; pre-size slices.
+- **`mem-or-err-leak`:** Every `or {}` block handling an owned `IError` either
+  propagates it or frees it via `errors.destroy_error(err)`.
+- **`mem-error-return-leak`:** Register cleanup before a later fallible call can
+  return early. Use a helper for per-iteration ownership rather than a loop-scoped `defer`.
+- **`ffi-float-cast-unchecked`:** Every `f64`/`f32` value is explicitly
   guarded with finite (`!math.is_nan(x) && !math.is_inf(x, 0)`) and range
   checks before any integer cast.
-- **`VL012` / `VL046`:** No `-ffast-math`, `-Ofast`, or uncontracted `-prod`
-  floating-point flags in `Makefile`.
-- **`VL045` (`isa-header-or-tu-flag-hazard`):** Zero TU-wide ISA `#flag`
-  directives and zero unguarded ISA intrinsic header includes.
-- **`VL016` / `VL032` / `VL033` / `VL034` / `VL042` / `VL044`:** Explicit
-  runtime bounds checks on all public indexing, safe manual inner-slice cleanup,
-  and no use of borrowed views after owner destruction.
+- **`build-prod-fp-contract-hazard`, `build-fast-math-fp-conflict`:** No
+  `-ffast-math`, `-Ofast`, or `-prod` builds without `-ffp-contract=off` in `Makefile`.
+- **`ffi-isa-header-hazard`:** No translation-unit-wide ISA `#flag` directives
+  or unguarded ISA intrinsic header includes.
+- **`mem-direct-array-oob`, `mem-typed-array-uaf`, `mem-push-free-uaf`,
+  `mem-borrowed-slice-uaf`, `mem-elem-deep-free-uaf`, `mem-view-owner-free-uaf`:**
+  Check bounds on public indexing, free only owned storage, and never use a
+  borrowed view after its owner is destroyed.
 
 ### Pinned V `-gc none` Escape-Analysis Note
 On the pinned V baseline (`.v-version`, `vlib/v/transform/call_provenance_borrow.v`), unwrapping narrow-scalar

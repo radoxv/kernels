@@ -38,18 +38,26 @@ fn test_law_pairwise_midpoint_matches_recursive_oracle() ! {
 	}
 	mut seed := u64(0x123456789abcdef0)
 	for n in lengths {
-		mut xs := []f64{len: n}
-		for i := 0; i < n; i++ {
-			seed = seed * u64(6364136223846793005) + u64(1442695040888963407)
-			xs[i] = f64(i64(seed >> 32)) * 1e-7
-		}
-		got := sum_pairwise(xs, .reject)!
-		want := if n == 0 { 0.0 } else { oracle_pairwise(xs, 0, n) }
-		assert math.f64_bits(got) == math.f64_bits(want)
+		seed = check_pairwise_midpoint(n, seed)!
+	}
+}
+
+fn check_pairwise_midpoint(n int, start_seed u64) !u64 {
+	mut xs := []f64{len: n}
+	defer {
 		unsafe {
 			xs.free()
 		}
 	}
+	mut seed := start_seed
+	for i := 0; i < n; i++ {
+		seed = seed * u64(6364136223846793005) + u64(1442695040888963407)
+		xs[i] = f64(i64(seed >> 32)) * 1e-7
+	}
+	got := sum_pairwise(xs, .reject)!
+	want := if n == 0 { 0.0 } else { oracle_pairwise(xs, 0, n) }
+	assert math.f64_bits(got) == math.f64_bits(want)
+	return seed
 }
 
 fn test_law_accumulator_merge_associativity() ! {

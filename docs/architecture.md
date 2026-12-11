@@ -36,7 +36,7 @@ stats/                          # Layer 4: `kernels.stats` (Chan/Welford Moments
 docs/
   architecture.md               # This document
   api-design.md                 # Design Standard 0.2 conventions and review checklist
-  ownership-lifetime.md         # GC default & -gc none ownership, error atomicity, vlint VL001-VL046 invariants
+  ownership-lifetime.md         # Default GC and -gc none ownership, error atomicity, semantic lint rules
   laws.md                       # Mathematical laws, precision bounds, and independent oracles per module
   contract.md                   # DRIFT 0.3 assurance boundary (10 contracts)
   testing.md                    # Verification gates and numeric claim boundaries
@@ -48,7 +48,7 @@ docs/
   config.toml                   # Area configuration
   profiles/kernels-api@1.toml   # Typed domain profile (bool/int/num/string/array)
   contracts/kernels-*.toml      # 10 behavioural contracts (one per module)
-vlint.toml                      # Fail-closed vlint policy (gc_none = true, pinned v_version, VL040-VL046 errors)
+vlint.toml                      # Fail-closed semantic lint policy (gc_none = true, pinned v_version)
 examples/                       # Minimal compilable usage examples
 tools/                          # Dev-only scripts, pinned tools/v-commit, and tools/drift/ (bridge, tests, runners)
 ```
@@ -109,9 +109,9 @@ registry name while `tools/check_imports.py` explicitly forbids bare
 co-import `import bytes as vbytes` and `import kernels.bytes as kbytes` cleanly
 (verified by `make ext-probe` executing from an isolated external temp directory).
 
-### B. Portable ISA Probing & Per-Function SIMD Dispatch Without `VL045` / SIGILL Hazards
+### B. Portable ISA Probing & Per-Function SIMD Dispatch Without SIGILL Hazards
 - `radoxv/kernels` never passes translation-unit-wide ISA flags (`-mavx`, `-mavx2`,
-  `-march=native`, `/arch:AVX`) via `#flag` (`vlint` `VL045`).
+  `-march=native`, `/arch:AVX`) via `#flag` (`ffi-isa-header-hazard`).
 - `cpu/cpu_probe.h` (included via `#include "@DIR/cpu_probe.h"`, packaged by
   `tools/package.sh`) verifies **both** hardware capability bits (CPUID on
   native x86-64 excluding ARM64EC, `getauxval(AT_HWCAP)` on Linux arm64,
@@ -129,7 +129,7 @@ co-import `import bytes as vbytes` and `import kernels.bytes as kbytes` cleanly
   even under `-march=native` / `-ffp-contract=fast`, and `_mm256_zeroupper()`
   before return). Every header
   also provides portable stubs so TCC, MSVC, and non-x86-64 builds execute the
-  identical scalar/SWAR reference paths with zero V/C guard drift (`VL008`).
+  identical scalar/SWAR reference paths with matching guards (`build-comptime-guard-mismatch`).
 - `cpu.Topology` separates `logical_cores` from `physical_cores` with an
   explicit `physical_known` flag and `is_uniform` flag (never conflating SMT
   threads with physical cores or assuming uniform hybrid topologies).
@@ -142,9 +142,11 @@ co-import `import bytes as vbytes` and `import kernels.bytes as kbytes` cleanly
   closed (`FpMode`, `OverflowPolicy`, `NanPolicy`, `RoundingMode`,
   `Algorithm`, `RootMethod`, `OutOfRangePolicy`, `RankPolicy`, and reused
   `memory.AliasPolicy`).
-- `Makefile` and `vlint.toml` enforce `VL007` (no unchecked float-to-int casts),
-  `VL012` (no `-prod` without `-ffp-contract=off`), `VL045` (no unguarded ISA
-  headers or TU-wide ISA flags), and `VL046` (no `-ffast-math` / `-Ofast`).
+- `Makefile` and `vlint.toml` enforce `ffi-float-cast-unchecked` (no unchecked
+  float-to-int casts), `build-prod-fp-contract-hazard` (no `-prod` without
+  `-ffp-contract=off`), `ffi-isa-header-hazard` (no unguarded ISA headers or
+  translation-unit-wide ISA flags), and `build-fast-math-fp-conflict` (no
+  `-ffast-math` or `-Ofast`).
 - Every kernel guarantees an exact scalar reference path; `.approx` variants
   document explicit error bounds and special-value behaviour (`±0`, `±Inf`,
   `NaN`, subnormals).

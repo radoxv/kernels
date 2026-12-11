@@ -70,21 +70,25 @@ fn test_law_lemire_rejection_and_bounded_range() {
 
 fn run_law_unit_f64_and_shuffle() ! {
 	mut rng_box := [seeded(seed_from_u64(424242), .xoshiro256ss_v1)!]
+	defer {
+		unsafe { rng_box.free() }
+	}
 	for _ in 0 .. 1000 {
 		u := rng_box[0].next_f64_unit()!
 		assert math.is_finite(u) && u >= 0.0 && u < 1.0
 	}
 
 	mut arr := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+	defer {
+		unsafe { arr.free() }
+	}
 	rng_box[0].shuffle(mut arr)!
-	unsafe { rng_box.free() }
 	mut seen := [10]bool{}
 	for x in arr {
 		assert x >= 0 && x < 10
 		assert !seen[x]
 		seen[x] = true
 	}
-	unsafe { arr.free() }
 }
 
 fn test_law_unit_f64_and_shuffle_multiset_preservation() {
@@ -97,6 +101,12 @@ fn test_law_unit_f64_and_shuffle_multiset_preservation() {
 fn run_law_sample_indices_uniform_ordered() ! {
 	mut rng_box := [seeded(seed_from_u64(2026), .xoshiro256ss_v1)!]
 	mut out := []int{len: 8}
+	defer {
+		unsafe {
+			rng_box.free()
+			out.free()
+		}
+	}
 	mut non_monotonic := false
 	for _ in 0 .. 50 {
 		rng_box[0].sample_indices_into(20, mut out)!
@@ -110,20 +120,20 @@ fn run_law_sample_indices_uniform_ordered() ! {
 			}
 		}
 	}
-	unsafe { out.free() }
 	assert non_monotonic
 
 	// Full population sample_indices_into (out.len == population) is a valid permutation
 	mut perm := []int{len: 12}
+	defer {
+		unsafe { perm.free() }
+	}
 	rng_box[0].sample_indices_into(12, mut perm)!
-	unsafe { rng_box.free() }
 	mut seen := [12]bool{}
 	for x in perm {
 		assert x >= 0 && x < 12
 		assert !seen[x]
 		seen[x] = true
 	}
-	unsafe { perm.free() }
 }
 
 fn test_law_sample_indices_uniform_ordered() {

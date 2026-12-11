@@ -72,6 +72,6 @@ Before adding or changing a public symbol:
 - [ ] Zero values and `.unset` policies fail closed; overflow, NaN/Inf, division by zero, dimension/currency mismatch, and out-of-bounds inputs are rejected cleanly.
 - [ ] Mutating operations preserve observable state on error (error atomicity).
 - [ ] Numeric accuracy (exact vs ULP vs relative vs statistical rank bound) and special values (`±0`, `±Inf`, `NaN`, subnormals) are documented and tested against an independent oracle.
-- [ ] Ownership, aliasing, and `-gc none` cleanup (`destroy()` / `format_into`) are explicit and verified with `make lsan` (0 leaks) and `make lint` (`VL001`–`VL046`).
+- [ ] Ownership, aliasing, and `-gc none` cleanup (`destroy()` / `format_into`) are explicit and checked with `make lsan` (0 leaks) and `make lint` (semantic rules in `vlint.toml`).
 - [ ] External and internal import DAG stays acyclic (`make check-imports`) with `radoxv/base` and `radoxv/memory` as the sole external runtime dependencies.
 - [ ] Unit tests, law tests, module docs (`docs/modules/*.md`), and DRIFT contracts are updated consistently.
