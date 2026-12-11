@@ -4,6 +4,8 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+- Adopt the semantic `vlint` policy and the organization CI lint default; clean up test allocations on early returns without changing library behavior.
+
 ## 0.2.0 — 2026-12-10
 
 Hardware SIMD backends for x86-64 GCC/Clang builds with zero translation-unit-wide ISA flags, bit-exact scalar/SWAR refinement, and lock-free atomic ISA dispatch caching.

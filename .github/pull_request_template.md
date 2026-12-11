@@ -23,7 +23,7 @@
 - [ ] `radoxv/base` and `radoxv/memory` remain the sole external runtime dependencies (`make check-imports`).
 - [ ] Fail-closed zero values, `.unset` policies, overflow/NaN checks, and error atomicity preserved.
 - [ ] Manual-memory safety under `-gc none` verified (`make lsan` passes with 0 leaks on Linux).
-- [ ] `v fmt -verify`, `v vet`, and `vlint` (`VL001`–`VL046`) produce no diagnostics.
+- [ ] `v fmt -verify`, `v vet`, and `vlint` (the semantic rules in `vlint.toml`) produce no diagnostics.
 - [ ] Docs and DRIFT contracts updated where behaviour changed (no weakened tests or unapproved contract edits).
 - [ ] *(Recommended on green PRs)* Test-adequacy review considered with [Countergreen](https://github.com/rad-ox/countergreen) before merge.
 

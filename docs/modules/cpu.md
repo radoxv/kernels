@@ -9,7 +9,7 @@ Detects host CPU architecture, hardware ISA capabilities verified against OS
 register-save state (CPUID + OSXSAVE/XCR0 on native x86-64 excluding ARM64EC,
 HWCAP/sysctl on ARM64), logical vs physical core topology, probed cache-line
 geometry, and deterministic feature dispatch with mandatory scalar fallback.
-Uses **zero translation-unit-wide ISA compiler flags** (`vlint` `VL045`).
+Uses **zero translation-unit-wide ISA compiler flags** (`ffi-isa-header-hazard`).
 On GCC/Clang builds, `features()` and `host_dispatch_mask()` read an idempotent
 single-word lock-free relaxed-atomic ISA cache (populated once from
 `kernels_cpu_probe_isa`, assuming a homogeneous ISA across cores the process may

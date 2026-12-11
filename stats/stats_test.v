@@ -456,21 +456,23 @@ fn test_phase4_overflow_scale_and_leak_regressions() ! {
 	// fit_ols scale-invariant r_squared at 2^600 and 2^-600
 	d_r2 := [1.0, 0.0, 0.0]
 	scales := [math.pow(2.0, 600.0), math.pow(2.0, -600.0)]
+	mut y_r2 := [0.0, 0.0, 0.0]
 	defer {
 		unsafe {
 			d_r2.free()
 			scales.free()
+			y_r2.free()
 		}
 	}
 	for a in scales {
-		y_r2 := [0.0, a, -a]
+		y_r2[1] = a
+		y_r2[2] = -a
 		mut f_r2 := fit_ols(d_r2, 3, 1, y_r2, FitOptions{
 			rank_tol:    1e-12
 			rank_policy: .require_full_rank
 		})!
 		assert math.abs(f_r2.r_squared) < 1e-12
 		f_r2.destroy()
-		unsafe { y_r2.free() }
 	}
 
 	// fit_ols coeffs leak path + error-code hygiene (must return stats.err_nan_or_inf 20903, 0 leaks)

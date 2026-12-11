@@ -56,16 +56,13 @@ fn test_law_fast_divider_u32_exhaustive_domain() ! {
 			max_u32 / 2,
 			max_u32 - 1,
 			max_u32,
-		]
+		]!
 		for n in ns {
 			q, r := fd.div_mod(n)!
 			assert q == n / d
 			assert r == n % d
 			assert q * d + r == n
 			assert r < d
-		}
-		unsafe {
-			ns.free()
 		}
 	}
 }
@@ -104,16 +101,13 @@ fn test_law_fast_divider_u64_exhaustive_domain() ! {
 			max_u64 / 2,
 			max_u64 - 1,
 			max_u64,
-		]
+		]!
 		for n in ns {
 			q, r := fd.div_mod(n)!
 			assert q == n / d
 			assert r == n % d
 			assert q * d + r == n
 			assert r < d
-		}
-		unsafe {
-			ns.free()
 		}
 	}
 }
