@@ -1,27 +1,21 @@
 # kernels
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/radoxv/kernels/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/radoxv/kernels/actions/workflows/ci.yml)
+![V 0.5.3](https://img.shields.io/badge/V-0.5.3-5D87BF?style=flat-square)
+[![License: MIT](https://img.shields.io/badge/license-MIT-455A64?style=flat-square)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-rad--ox-EA4AAA?style=flat-square&logo=githubsponsors)](https://github.com/sponsors/rad-ox)
 
-Explicit-policy computational kernels and numeric primitives for **V**:
-CPU feature/topology dispatch, portable bit and byte scanning, slice arithmetic
-kernels, reproducible simulation PRNG, dimensional units, exact decimal and
-money arithmetic, compensated numerical reductions, and online statistics.
+Computational kernels and numeric primitives for V: CPU feature dispatch, bit
+and byte scanning, slice arithmetic, simulation PRNGs, dimensional units, exact
+decimal/money math, compensated reductions, and online statistics.
 
-- Separate mechanism from policy: floating-point mode (`FpMode`), NaN handling
-  (`NanPolicy`), integer overflow (`OverflowPolicy`), rounding (`RoundingMode`),
-  and slice aliasing (`memory.AliasPolicy`) are always explicit. Unset or zero
-  values fail closed.
-- Use default GC or `-gc none` (with ASan/LSan/UBSan 0-leak verification via
-  `make lsan`).
-  [`radoxv/base`](https://github.com/radoxv/base) and
-  [`radoxv/memory`](https://github.com/radoxv/memory) are the only external
-  runtime dependencies (Level-3 acyclic DAG).
-- Every kernel ships an exact scalar reference path and explicit numerical
-  error, overflow, and aliasing contracts.
+- **Explicit numeric rules:** floating-point mode, NaN policy, overflow policy, rounding, and aliasing are passed by the caller; `.unset` values return errors.
+- **Portable scalar fallback:** ISA-dispatched SIMD paths sit behind verified host feature probes (`kernels.cpu`) with bit-exact scalar references.
+- **Two dependencies:** builds with default GC or `-gc none` on top of `base` and `memory`; Linux CI runs ASan/LSan/UBSan and TSan.
 
 ## Installation
 
-Add `kernels` and its two runtime dependencies to your `v.mod`:
+Add `kernels`, `memory`, and `base` to your `v.mod` (exact tested refs live in [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
 ```v
 Module {
@@ -37,8 +31,8 @@ Module {
 
 ## Quick Start
 
-Probe host CPU features once, compute a strict dot product over slices, and
-parse exact decimal amounts without binary floating-point rounding drift.
+Probe host CPU features, compute a strict dot product and compensated sum, and
+multiply exact base-10 decimals:
 
 ```v
 module main
@@ -61,10 +55,8 @@ fn run() ! {
 
 	ctx := decimal.new_context(2, .half_even)!
 	unit_price := decimal.parse('12.50')!
-	qty := decimal.from_i64(3)
-	subtotal := ctx.mul(unit_price, qty)!
-	expected := decimal.parse('37.50')!
-	assert subtotal.equals_numeric(expected)
+	subtotal := ctx.mul(unit_price, decimal.from_i64(3))!
+	assert subtotal.equals_numeric(decimal.parse('37.50')!)
 }
 
 fn main() {
@@ -76,57 +68,64 @@ fn main() {
 }
 ```
 
-See the [runnable example](examples/basic/main.v) for CPU feature dispatch,
-SWAR byte scanning, CRC32C, dimensional unit conversion, seeded PRNG streams,
-and online Welford moments.
+See [`examples/basic/main.v`](examples/basic/main.v) for SWAR byte scanning,
+CRC32C, dimensional units, seeded PRNG streams, and Welford moments (verified
+leak-free under `-gc none` with `make lsan`).
 
 ## Modules
 
-| Module | Import | Use it for |
-| --- | --- | --- |
-| [Kernels](docs/modules/kernels.md) | `import kernels` | Shared `FpMode`/`NanPolicy`/`OverflowPolicy`, slice & `memory.View` `sum`, `dot`, `add_into`, `find_byte`, `popcount` |
-| [CPU](docs/modules/cpu.md) | `import kernels.cpu` | ISA + OS XCR0/HWCAP feature detection, logical/physical topology, probed cache line size, deterministic kernel dispatch |
-| [Bits](docs/modules/bits.md) | `import kernels.bits` | Bulk popcount, portable PEXT/PDEP (`extract`/`deposit`), table-driven Castagnoli `crc32c`, bulk bitwise ops |
-| [Bytes](docs/modules/bytes.md) | `import kernels.bytes` | Lane-exact `equal_mask`, SWAR zero-overread `find`/`find_any`, strict RFC 3629 `validate_utf8`, overlap-checked `xor_into` |
-| [Arith](docs/modules/arith.md) | `import kernels.arith` | `axpy_into`/`fma_slice_into`, Granlund-Montgomery `FastDivider32`/`FastDivider64`, `reciprocal_into`, `prefix_sum` (V6 `kernels.math` surface; named `arith` to avoid `vlib/math` shadowing) |
-| [Random](docs/modules/random.md) | `import kernels.random` | Versioned non-cryptographic simulation PRNG (`pcg32_v1`, `xoshiro256ss_v1`), independent `split()`, unbiased bounded sampling, distributions, Fisher-Yates `shuffle` |
-| [Units](docs/modules/units.md) | `import kernels.units` | SI/IEC dimensional `Quantity` conversions, binary vs decimal `Bytes` (`MiB` vs `MB`), checked `time.Duration` math, positive-period `Rate` |
-| [Decimal](docs/modules/decimal.md) | `import kernels.decimal` | Exact base-10 scaled `Decimal` (128-bit intermediate math), explicit `RoundingMode` & `DecimalContext`, inline ISO-4217 `Currency` & `Money` |
-| [Numeric](docs/modules/numeric.md) | `import kernels.numeric` | Neumaier `Accumulator`, compensated & pairwise reductions, Ogita-Rump-Oishi `Dot2`, scaled `norm_l2`, Welford `variance`/`covariance`, Brent & bisection `root` |
-| [Stats](docs/modules/stats.md) | `import kernels.stats` | Online Chan/Welford `Moments` with parallel merge, explicit-edge `Histogram`, deterministic bounded KLL `QuantileSketch`, Householder QR least-squares regression with rank diagnostics |
+`kernels.arith` is named to avoid colliding with `vlib/math`.
+
+| Module | Import | Summary |
+| :--- | :--- | :--- |
+| [Kernels](docs/modules/kernels.md) | `import kernels` | `FpMode`, `NanPolicy`, `OverflowPolicy`, slice and `memory.View` `sum_*`, `dot_*`, `add_*_into`, `find_byte`, `popcount` |
+| [CPU](docs/modules/cpu.md) | `import kernels.cpu` | ISA and OS XCR0/HWCAP detection, logical/physical topology, cache line probing, kernel dispatch |
+| [Bits](docs/modules/bits.md) | `import kernels.bits` | Bulk popcount, portable PEXT/PDEP (`extract`/`deposit`), Castagnoli `crc32c`, bulk bitwise ops |
+| [Bytes](docs/modules/bytes.md) | `import kernels.bytes` | Lane-exact `equal_mask_*`/`equal_bytes`, SWAR `find`/`find_any`, RFC 3629 `validate_utf8`, `xor_into` |
+| [Arith](docs/modules/arith.md) | `import kernels.arith` | `axpy_into`/`fma_slice_into`, Granlund-Montgomery `FastDivider32`/`FastDivider64`, `reciprocal_into`, `prefix_sum_*_into` |
+| [Random](docs/modules/random.md) | `import kernels.random` | Non-cryptographic simulation PRNG (`pcg32_v1`, `xoshiro256ss_v1`), `split()`, unbiased sampling, distributions, `shuffle` |
+| [Units](docs/modules/units.md) | `import kernels.units` | SI/IEC `Quantity` conversions, binary/decimal `Bytes` (`MiB`/`MB`), checked `time.Duration` math, `Rate` |
+| [Decimal](docs/modules/decimal.md) | `import kernels.decimal` | Base-10 `Decimal` (128-bit intermediate math), `RoundingMode`, `DecimalContext`, ISO-4217 `Currency` & `Money` |
+| [Numeric](docs/modules/numeric.md) | `import kernels.numeric` | Neumaier `Accumulator`, compensated/pairwise sums, `Dot2`, scaled `norm_l2`, Welford `variance`, Brent/bisection `root` |
+| [Stats](docs/modules/stats.md) | `import kernels.stats` | Online Chan/Welford `Moments`, `Histogram`, bounded KLL `QuantileSketch`, Householder QR least-squares regression |
 
 ## Documentation
 
-- [Architecture and import DAG](docs/architecture.md) · [API design](docs/api-design.md)
-- [Ownership, lifetime, and `-gc none` safety](docs/ownership-lifetime.md) · [Mathematical laws](docs/laws.md)
-- [DRIFT contracts](docs/contract.md) · [Testing](docs/testing.md) · [Governance](docs/governance.md) · [Evidence](docs/evidence.md)
-- [Release checklist](docs/release.md)
+- [Architecture & Import DAG](docs/architecture.md) · [API Design](docs/api-design.md)
+- [Ownership & Lifetime (`-gc none`)](docs/ownership-lifetime.md) · [Mathematical Laws](docs/laws.md)
+- [Behaviour Contracts (DRIFT)](docs/contract.md) · [Testing](docs/testing.md) · [Governance](docs/governance.md) · [Evidence](docs/evidence.md) · [Release Checklist](docs/release.md)
 
 ## Verification & Development
 
-Pinned toolchain and dependency versions live in [`.v-version`](.v-version),
-[`tools/v-commit`](tools/v-commit), [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-(`v_deps`), and [`tools/drift/cli-version`](tools/drift/cli-version)
-(10 contracts / 101 cases). Install `radoxv/base` and `radoxv/memory` in
-`~/.vmodules` or check them out as siblings named `base` and `memory`.
+Pins live in [`.v-version`](.v-version), [`tools/v-commit`](tools/v-commit),
+[`vlint.toml`](vlint.toml), [`tools/drift/cli-version`](tools/drift/cli-version),
+and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (10 contracts / 101
+cases, all owner-approved). Install `base` and `memory` in `~/.vmodules` or as
+sibling checkouts.
 
 ```sh
-make check   # imports, docs and Quick Start, external probe, fmt, vet, tests,
-             # ASan/LSan/UBSan, TSan, lint, DRIFT with mutants, bridge provenance
-make package # source archive and SHA256SUMS in .build/dist
+V_C_ERROR_BUG_REPORT_DISABLED=1 make check   # full local verification gate (includes lsan + tsan)
+make package                                  # source archive and SHA256SUMS in .build/dist
 ```
 
-[Organization CI](https://github.com/radoxv/.github) runs documentation checks,
-native Linux and Windows tests, and Linux sanitizer and lint checks.
-The lint job resolves the latest release compatible with `vlint.toml`.
-`make lsan` tests all modules and examples under `-gc none`; `make tsan` tests
-concurrent CPU probing and split-stream PRNG workers. The local DRIFT gate is
-separate from ordinary CI.
+<details>
+<summary>Individual verification targets</summary>
 
-## Community
+`make check-imports`, `make check-docs`, `make ext-probe`, `make fmt`, `make vet`, `make test`, `make bench`, `make lsan`, `make tsan`, `make lint`, `make drift-check`, `make drift-gate`, and `make bridge-provenance`.
+
+</details>
+
+Shared CI in [`radoxv/.github`](https://github.com/radoxv/.github) runs docs
+checks, native Linux/Windows tests, Linux ASan/LSan/UBSan and TSan checks,
+`vlint`, and DRIFT schema validation. The mutation-backed DRIFT gate runs
+locally and on protected releases.
+
+## Community & Support
 
 - [Contributing](https://github.com/radoxv/.github/blob/main/CONTRIBUTING.md) · [Code of Conduct](https://github.com/radoxv/.github/blob/main/CODE_OF_CONDUCT.md)
 - [Support](https://github.com/radoxv/.github/blob/main/SUPPORT.md) · [Security reporting](.github/SECURITY.md) · [Changelog](CHANGELOG.md)
-- [Sponsor development](https://github.com/sponsors/rad-ox)
+- Sponsor development on GitHub Sponsors: [rad-ox](https://github.com/sponsors/rad-ox)
 
-Released under the [MIT License](LICENSE).
+## License
+
+MIT — see [`LICENSE`](LICENSE).
