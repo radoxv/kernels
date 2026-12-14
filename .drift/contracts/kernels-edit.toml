@@ -128,3 +128,9 @@ then.ok = true
 then.error_code = ""
 then.int_output = 2
 then.bool_output = true
+
+[approval]
+behavior_ref = "dr2b:91653ad1fe0c"
+assurance_ref = "dr2a:fe5784587e21"
+by = "Lukasz Radkiewicz"
+at = 2026-12-14T21:54:59Z

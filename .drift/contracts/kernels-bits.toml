@@ -169,7 +169,7 @@ then.category = "invalid_input"
 then.text_output = "111,222,333"
 
 [approval]
-behavior_ref = "dr2b:cf93373e7a32"
+behavior_ref = "dr2b:efdc9bc8686f"
 assurance_ref = "dr2a:9b6e0415d74a"
 by = "Lukasz Radkiewicz"
-at = 2026-12-09T19:25:09Z
+at = 2026-12-14T21:54:59Z

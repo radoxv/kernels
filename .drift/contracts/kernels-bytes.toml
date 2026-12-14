@@ -177,7 +177,7 @@ then.int_output = 2000
 then.bool_output = true
 
 [approval]
-behavior_ref = "dr2b:4ea33bfb18c2"
+behavior_ref = "dr2b:cc8b74a53fff"
 assurance_ref = "dr2a:202b4b2170af"
 by = "Lukasz Radkiewicz"
-at = 2026-12-09T19:25:09Z
+at = 2026-12-14T21:54:59Z
