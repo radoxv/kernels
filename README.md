@@ -6,7 +6,8 @@
 [![Sponsor](https://img.shields.io/badge/sponsor-rad--ox-EA4AAA?style=flat-square&logo=githubsponsors)](https://github.com/sponsors/rad-ox)
 
 Computational kernels and numeric primitives for V: CPU feature dispatch, bit
-and byte scanning, slice arithmetic, simulation PRNGs, dimensional units, exact
+and byte scanning (including SHA-256, SIMD UTF-8, and Two-Way search), exact
+edit distance, slice arithmetic, simulation PRNGs, dimensional units, exact
 decimal/money math, compensated reductions, and online statistics.
 
 - **Explicit numeric rules:** floating-point mode, NaN policy, overflow policy, rounding, and aliasing are passed by the caller; `.unset` values return errors.
@@ -85,8 +86,9 @@ leak-free under `-gc none` with `make lsan`).
 | :--- | :--- | :--- |
 | [Kernels](docs/modules/kernels.md) | `import kernels` | `FpMode`, `NanPolicy`, `OverflowPolicy`, slice and `memory.View` `sum_*`, `dot_*`, `add_*_into`, `find_byte`, `popcount` |
 | [CPU](docs/modules/cpu.md) | `import kernels.cpu` | ISA and OS XCR0/HWCAP detection, logical/physical topology, cache line probing, kernel dispatch |
-| [Bits](docs/modules/bits.md) | `import kernels.bits` | Bulk popcount, portable PEXT/PDEP (`extract`/`deposit`), Castagnoli `crc32c`, bulk bitwise ops |
-| [Bytes](docs/modules/bytes.md) | `import kernels.bytes` | Lane-exact `equal_mask_*`/`equal_bytes`, SWAR `find`/`find_any`, RFC 3629 `validate_utf8`, `xor_into` |
+| [Bits](docs/modules/bits.md) | `import kernels.bits` | Bulk popcount, portable PEXT/PDEP (`extract`/`deposit`), Castagnoli `crc32c`, sparse CTZ `decode_set_bits_into`, bulk bitwise ops |
+| [Bytes](docs/modules/bytes.md) | `import kernels.bytes` | Lane-exact `equal_mask_*`/`equal_bytes`, SWAR/SIMD `find`/`find_any`, Two-Way `find_subslice`, SIMD RFC 3629 `validate_utf8`, FIPS 180-4 `sha256`, `xor_into` |
+| [Edit](docs/modules/edit.md) | `import kernels.edit` | Zero-alloc Levenshtein (`distance_*_into`, Ukkonen banded `within_*_into` / `WithinOutcome`) and Myers 64-bit bit-vector search over `[]u8` and `[]u32` |
 | [Arith](docs/modules/arith.md) | `import kernels.arith` | `axpy_into`/`fma_slice_into`, Granlund-Montgomery `FastDivider32`/`FastDivider64`, `reciprocal_into`, `prefix_sum_*_into` |
 | [Random](docs/modules/random.md) | `import kernels.random` | Non-cryptographic simulation PRNG (`pcg32_v1`, `xoshiro256ss_v1`), `split()`, unbiased sampling, distributions, `shuffle` |
 | [Units](docs/modules/units.md) | `import kernels.units` | SI/IEC `Quantity` conversions, binary/decimal `Bytes` (`MiB`/`MB`), checked `time.Duration` math, `Rate` |
@@ -104,8 +106,8 @@ leak-free under `-gc none` with `make lsan`).
 
 Pins live in [`.v-version`](.v-version), [`tools/v-commit`](tools/v-commit),
 [`vlint.toml`](vlint.toml), [`tools/drift/cli-version`](tools/drift/cli-version),
-and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (10 contracts / 101
-cases, all owner-approved). Install `base` and `memory` in `~/.vmodules` or as
+and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (11 contracts / 123
+cases). Install `base` and `memory` in `~/.vmodules` or as
 sibling checkouts.
 
 ```sh

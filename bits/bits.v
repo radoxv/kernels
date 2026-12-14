@@ -27,6 +27,8 @@ fn C.kernels_bits_simd_not_sse2(out &u64, a &u64, n u64)
 pub const err_length_mismatch = 20201
 pub const err_invalid_policy = 20202
 pub const err_overlap_denied = 20203
+pub const err_invalid_bit_len = 20204
+pub const err_buffer_too_small = 20205
 
 // Castagnoli CRC32C reflected polynomial and standard initial state.
 pub const crc32c_poly = u32(0x82f63b78)
@@ -559,4 +561,65 @@ pub fn find_first_set_u64_slice(words []u64) ?u64 {
 		}
 	}
 	return none
+}
+
+// decode_set_bits_into enumerates all set bit positions in words within [0, bit_len)
+// in ascending order into dst using CTZ and clear-lowest-bit (w &= w - 1), returning
+// the count of written indices (0 heap allocations).
+// Bits at positions >= bit_len in the final partial word and any words beyond
+// ceil(bit_len / 64) are strictly masked and ignored.
+// On error (err_invalid_bit_len or err_buffer_too_small), dst is left unchanged.
+pub fn decode_set_bits_into(mut dst []int, words []u64, bit_len int) !int {
+	if bit_len < 0 {
+		return errors.new_literal(err_invalid_bit_len, .invalid_input, 'negative bit length')
+	}
+	if bit_len == 0 {
+		return 0
+	}
+	full_words := bit_len / 64
+	rem_bits := bit_len % 64
+	needed_words := full_words + if rem_bits > 0 { 1 } else { 0 }
+	if words.len < needed_words {
+		return errors.new_literal(err_invalid_bit_len, .invalid_input, 'word slice shorter than bit length')
+	}
+	tail_mask := if rem_bits > 0 { (u64(1) << u64(rem_bits)) - u64(1) } else { u64(0) }
+	if dst.len < bit_len {
+		mut total_set := if full_words > 0 {
+			popcount_u64_slice(unsafe { words[0..full_words] })
+		} else {
+			u64(0)
+		}
+		if rem_bits > 0 {
+			total_set += u64(mbits.ones_count_64(words[full_words] & tail_mask))
+		}
+		if total_set > u64(dst.len) {
+			return errors.new_literal(err_buffer_too_small, .invalid_input, 'destination buffer too small for set bits')
+		}
+		if total_set == 0 {
+			return 0
+		}
+	}
+
+	mut out_idx := 0
+	for wi := 0; wi < full_words; wi++ {
+		mut w := words[wi]
+		base := wi * 64
+		for w != 0 {
+			tz := mbits.trailing_zeros_64(w)
+			dst[out_idx] = base + tz
+			out_idx++
+			w &= w - 1
+		}
+	}
+	if rem_bits > 0 {
+		mut w := words[full_words] & tail_mask
+		base := full_words * 64
+		for w != 0 {
+			tz := mbits.trailing_zeros_64(w)
+			dst[out_idx] = base + tz
+			out_idx++
+			w &= w - 1
+		}
+	}
+	return out_idx
 }

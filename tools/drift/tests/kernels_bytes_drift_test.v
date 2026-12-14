@@ -32,12 +32,26 @@ fn fmt_u8_slice(vals []u8) string {
 	return parts.join(',')
 }
 
+fn fmt_digest_hex(d [32]u8) string {
+	hex_chars := '0123456789abcdef'
+	mut buf := []u8{len: 64}
+	defer {
+		unsafe { buf.free() }
+	}
+	for i := 0; i < 32; i++ {
+		buf[i * 2] = hex_chars[d[i] >> 4]
+		buf[i * 2 + 1] = hex_chars[d[i] & 0x0f]
+	}
+	return buf.bytestr()
+}
+
 fn run_kernels_bytes_case(mut ctx drift_v.DriftContext, case_id string) ! {
 	op := ctx.when_str(case_id, 'operation')!
 	mut ok := true
 	mut err_code := ''
 	mut category := ''
 	mut int_out := i64(0)
+	mut int_sec := i64(0)
 	mut bool_out := false
 	mut text_out := ''
 	mut observed_writes := []string{}
@@ -201,6 +215,130 @@ fn run_kernels_bytes_case(mut ctx drift_v.DriftContext, case_id string) ! {
 				c2.free()
 			}
 		}
+		'sha256_empty_and_abc' {
+			empty := []u8{}
+			abc := [u8(`a`), `b`, `c`]
+			defer {
+				unsafe { abc.free() }
+			}
+			h1 := fmt_digest_hex(kbytes.sha256(empty))
+			h2 := fmt_digest_hex(kbytes.sha256(abc))
+			text_out = '${h1}|${h2}'
+			unsafe {
+				h1.free()
+				h2.free()
+			}
+		}
+		'sha256_nist_448_split' {
+			txt := ctx.when_str(case_id, 'text_arg')!
+			split := int(ctx.when_int(case_id, 'int_arg')!)
+			b := txt.bytes()
+			defer {
+				unsafe { b.free() }
+			}
+			single := kbytes.sha256(b)
+			mut hasher := kbytes.new_sha256()
+			hasher.update(unsafe { b[0..split] })
+			hasher.update(unsafe { b[split..b.len] })
+			streamed := hasher.finalize()
+			mut same := true
+			for i := 0; i < 32; i++ {
+				if single[i] != streamed[i] {
+					same = false
+					break
+				}
+			}
+			bool_out = same
+			text_out = fmt_digest_hex(streamed)
+		}
+		'utf8_boundary_31_32' {
+			// Leading valid 2-byte UTF-8 codepoint prevents ASCII prefix skip so AVX2/SSE4.2
+			// Keiser-Lemire runs from byte 0 and crosses the 32B block boundary at 31..33.
+			mut buf := []u8{len: 64, init: u8(`a`)}
+			defer {
+				unsafe { buf.free() }
+			}
+			buf[0] = u8(0xc2)
+			buf[1] = u8(0xa2)
+			buf[31] = u8(0xed)
+			buf[32] = u8(0xa0)
+			buf[33] = u8(0x80)
+			if off := kbytes.first_invalid_utf8_offset(buf) {
+				int_out = i64(off)
+			}
+			if _ := kbytes.validate_utf8(buf) {
+			} else {
+				ok = false
+				err_code = '${errors.code_of(err)}'
+				category = errors.code_name(errors.category_of(err))
+				errors.destroy_error(err)
+			}
+		}
+		'find_subslice_edges' {
+			hay_str := ctx.when_str(case_id, 'text_arg')!
+			big_str := ctx.when_str(case_id, 'text_secondary')!
+			hay := hay_str.bytes()
+			big := big_str.bytes()
+			empty := []u8{}
+			defer {
+				unsafe {
+					hay.free()
+					big.free()
+				}
+			}
+			int_out = -1
+			if idx := kbytes.find_subslice(hay, empty) {
+				int_out = i64(idx)
+			}
+			bool_out = kbytes.find_subslice(hay, big) != none
+		}
+		'find_subslice_periodic_and_nul' {
+			hay_str := ctx.when_str(case_id, 'text_arg')!
+			ndl_str := ctx.when_str(case_id, 'text_secondary')!
+			hay := hay_str.bytes()
+			ndl := ndl_str.bytes()
+			nul_hay := 'hello\x00world\x00world'.bytes()
+			nul_ndl := '\x00w'.bytes()
+			defer {
+				unsafe {
+					hay.free()
+					ndl.free()
+					nul_hay.free()
+					nul_ndl.free()
+				}
+			}
+			if idx := kbytes.find_subslice(hay, ndl) {
+				int_out = i64(idx)
+			}
+			if nidx := kbytes.find_subslice(nul_hay, nul_ndl) {
+				int_sec = i64(nidx)
+				bool_out = true
+			}
+		}
+		'find_subslice_adversarial' {
+			// Two (a*12 + b*12) blocks generate 24 false pair hits before offset 36
+			// (16th hit at offset 27 < 16*24=384), forcing the Two-Way fallback path.
+			mut adv_hay := []u8{len: 2048, init: u8(`a`)}
+			mut adv_ndl := []u8{len: 24, init: u8(`a`)}
+			defer {
+				unsafe {
+					adv_hay.free()
+					adv_ndl.free()
+				}
+			}
+			for k := 12; k < 24; k++ {
+				adv_hay[k] = u8(`b`)
+			}
+			for k := 36; k < 48; k++ {
+				adv_hay[k] = u8(`b`)
+			}
+			adv_ndl[12] = u8(`b`)
+			adv_hay[2000 + 12] = u8(`b`)
+			if idx := kbytes.find_subslice(adv_hay, adv_ndl) {
+				int_out = i64(idx)
+				bool_out = true
+			}
+		}
 		else {
 			return error('unsupported operation: ${op}')
 		}
@@ -224,6 +362,7 @@ fn run_kernels_bytes_case(mut ctx drift_v.DriftContext, case_id string) ! {
 	obs_map['error_code'] = json2.Any(err_code)
 	obs_map['category'] = json2.Any(category)
 	obs_map['int_output'] = json2.Any(int_out)
+	obs_map['int_secondary'] = json2.Any(int_sec)
 	obs_map['bool_output'] = json2.Any(bool_out)
 	obs_map['text_output'] = json2.Any(text_out)
 	obs := json2.Any(obs_map).json_str()
@@ -257,6 +396,12 @@ fn test_kernels_bytes_contract() ! {
 		'xor-into-allow-overlap-inplace-distinct-b',
 		'xor-into-staggered-overlap-denied',
 		'xor-into-unset-and-length-mismatch',
+		'sha256-nist-empty-and-abc',
+		'sha256-nist-448bit-boundary-streaming',
+		'utf8-simd-block-boundary-start-offset',
+		'find-subslice-empty-and-oversize-needle',
+		'find-subslice-periodic-and-nul-first-match',
+		'find-subslice-adversarial-periodic-fallback',
 	]
 	outcome := drift_v.run_drift_case(drift_v.RunOptions{
 		contract: 'kernels-bytes'

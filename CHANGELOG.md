@@ -4,6 +4,15 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+## 0.3.0
+
+- `kernels.bytes`: Added pure-V zero-allocation FIPS 180-4 SHA-256 (`sha256` and streaming `Sha256Hasher` with `new_sha256`, `update`, `finalize`, and `reset`), verified against official NIST FIPS 180-4 vectors and `-gc none` ASan/LSan/UBSan (`vlang/v#33697`).
+- `kernels.edit`: Added new Layer-0 submodule providing zero-allocation exact Levenshtein distance over `[]u8` and `[]u32` via overlapping-safe prefix/suffix trimming and Ukkonen's tight banded DP (`distance_*_into`, `within_*_into`, explicit `WithinOutcome`, `distance_scratch_len`, `within_scratch_len`), plus Myers 64-bit bit-vector search (`MyersPatternU8`, `MyersPatternU32`, `compile_myers_*`, `myers_distance_*`, `myers_within_*`) with zero additional external dependencies (`base` and `memory` only).
+- `kernels.bytes`: Accelerated multibyte RFC 3629 UTF-8 validation in `first_invalid_utf8_offset` / `validate_utf8` with Keiser–Lemire lookup-table SIMD kernels (AVX2 32-byte and SSE4.2 16-byte paths in `bytes/bytes_simd.h`) preserving bit-exact start-byte error offsets via verified codepoint-boundary scalar handoff.
+- `kernels.bytes`: Added Crochemore–Perrin Two-Way exact substring search (`find_subslice`) with a bounded AVX2/SSE2/SWAR two-byte prefilter for short needles (`2..32` bytes) that falls back to pure Two-Way to guarantee worst-case `O(n + m)` time and `O(1)` space.
+- `kernels.bits`: Added sparse CTZ + clear-lowest-bit active-index enumeration (`decode_set_bits_into`) with strict partial-word masking (`bit_len % 64`), popcount preflight error atomicity, and error codes `err_invalid_bit_len` (`20204`) and `err_buffer_too_small` (`20205`).
+- CI & packaging: Updated `radoxv/base` pin to `v0.2.4` across both `ci` and `gcc-simd` jobs in `.github/workflows/ci.yml`, updated `Makefile` (`MODULE_DIRS`, `ext-probe`, `ext-probe-gcc`), `tools/check_imports.py`, module docs (`docs/modules/edit.md`, `bytes.md`, `bits.md`), and DRIFT contracts (`kernels-edit.toml`, `kernels-bytes.toml`, `kernels-bits.toml`).
+
 ## 0.2.1 — 2026-12-11
 
 - Preserve the exact finite value bits in `kernels.units` `Quantity.convert` when source and target have the same dimension, scale, and offset, avoiding roundoff and intermediate overflow while still rejecting invalid or non-finite inputs.

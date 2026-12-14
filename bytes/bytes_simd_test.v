@@ -164,55 +164,249 @@ fn test_simd_is_ascii_and_equal_bytes_tiers() {
 fn test_simd_utf8_straddling_boundaries() {
 	host_mask := cpu.host_dispatch_mask()
 	simd_ok := cpu.simd_compiled()
-	tier_masks := [u64(0), u64(0), host_mask]!
-	tier_allow := [false, simd_ok, simd_ok]!
+	sse42_mask := host_mask & cpu.feature_bit(.sse42)
+	// Exercise all 4 tiers: scalar, SSE2, SSE4.2 Keiser-Lemire, AVX2 Keiser-Lemire.
+	tier_masks := [u64(0), u64(0), sse42_mask, host_mask]!
+	tier_allow := [false, simd_ok, simd_ok, simd_ok]!
 
-	// Valid and invalid 2/3/4-byte UTF-8 sequences after ASCII prefixes of len 14..35
-	// (straddling 16B and 32B SIMD boundaries).
-	for prefix_len := 14; prefix_len <= 35; prefix_len++ {
+	// Valid and invalid 2/3/4-byte UTF-8 sequences after ASCII prefixes of len 0..70
+	// (straddling 16B SSE4.2 and 32B AVX2 block boundaries and every lane offset).
+	for prefix_len := 0; prefix_len <= 70; prefix_len++ {
 		// Valid 4-byte sequence (U+1F600: f0 9f 98 80) + trailing ASCII.
-		mut valid := []u8{len: prefix_len + 20, init: u8(`a`)}
+		mut valid := []u8{len: prefix_len + 40, init: u8(`a`)}
 		valid[prefix_len] = u8(0xf0)
 		valid[prefix_len + 1] = u8(0x9f)
 		valid[prefix_len + 2] = u8(0x98)
 		valid[prefix_len + 3] = u8(0x80)
-		for t := 0; t < 3; t++ {
+		for t := 0; t < 4; t++ {
 			assert first_invalid_utf8_offset_with_mask(valid, tier_masks[t], tier_allow[t]) == none
 		}
 		unsafe { valid.free() }
 
 		// Invalid 2-byte overlong (c1 80).
-		mut inv2 := []u8{len: prefix_len + 10, init: u8(`a`)}
+		mut inv2 := []u8{len: prefix_len + 36, init: u8(`a`)}
 		inv2[prefix_len] = u8(0xc1)
 		inv2[prefix_len + 1] = u8(0x80)
-		for t := 0; t < 3; t++ {
+		for t := 0; t < 4; t++ {
 			off := first_invalid_utf8_offset_with_mask(inv2, tier_masks[t], tier_allow[t]) or { -1 }
 			assert off == prefix_len
 		}
 		unsafe { inv2.free() }
 
+		// Invalid 3-byte overlong (e0 9f bf).
+		mut inv3_ol := []u8{len: prefix_len + 36, init: u8(`a`)}
+		inv3_ol[prefix_len] = u8(0xe0)
+		inv3_ol[prefix_len + 1] = u8(0x9f)
+		inv3_ol[prefix_len + 2] = u8(0xbf)
+		for t := 0; t < 4; t++ {
+			off := first_invalid_utf8_offset_with_mask(inv3_ol, tier_masks[t], tier_allow[t]) or {
+				-1
+			}
+			assert off == prefix_len
+		}
+		unsafe { inv3_ol.free() }
+
 		// Invalid 3-byte surrogate (ed a0 80).
-		mut inv3 := []u8{len: prefix_len + 10, init: u8(`a`)}
+		mut inv3 := []u8{len: prefix_len + 36, init: u8(`a`)}
 		inv3[prefix_len] = u8(0xed)
 		inv3[prefix_len + 1] = u8(0xa0)
 		inv3[prefix_len + 2] = u8(0x80)
-		for t := 0; t < 3; t++ {
+		for t := 0; t < 4; t++ {
 			off := first_invalid_utf8_offset_with_mask(inv3, tier_masks[t], tier_allow[t]) or { -1 }
 			assert off == prefix_len
 		}
 		unsafe { inv3.free() }
 
 		// Invalid 4-byte bad continuation at byte +3 (f0 9f 98 7f).
-		mut inv4 := []u8{len: prefix_len + 10, init: u8(`a`)}
+		mut inv4 := []u8{len: prefix_len + 36, init: u8(`a`)}
 		inv4[prefix_len] = u8(0xf0)
 		inv4[prefix_len + 1] = u8(0x9f)
 		inv4[prefix_len + 2] = u8(0x98)
 		inv4[prefix_len + 3] = u8(0x7f)
-		for t := 0; t < 3; t++ {
+		for t := 0; t < 4; t++ {
 			off := first_invalid_utf8_offset_with_mask(inv4, tier_masks[t], tier_allow[t]) or { -1 }
 			assert off == prefix_len
 		}
 		unsafe { inv4.free() }
+
+		// Invalid > U+10FFFF (f4 90 80 80) and f5 80 80 80.
+		mut inv_hi := []u8{len: prefix_len + 36, init: u8(`a`)}
+		inv_hi[prefix_len] = u8(0xf4)
+		inv_hi[prefix_len + 1] = u8(0x90)
+		inv_hi[prefix_len + 2] = u8(0x80)
+		inv_hi[prefix_len + 3] = u8(0x80)
+		for t := 0; t < 4; t++ {
+			off := first_invalid_utf8_offset_with_mask(inv_hi, tier_masks[t], tier_allow[t]) or {
+				-1
+			}
+			assert off == prefix_len
+		}
+		inv_hi[prefix_len] = u8(0xf5)
+		inv_hi[prefix_len + 1] = u8(0x80)
+		for t := 0; t < 4; t++ {
+			off := first_invalid_utf8_offset_with_mask(inv_hi, tier_masks[t], tier_allow[t]) or {
+				-1
+			}
+			assert off == prefix_len
+		}
+		unsafe { inv_hi.free() }
+
+		// Truncated 2/3/4-byte sequence right at end of buffer (exact multiples of 16 and 32 included).
+		mut trunc := []u8{len: prefix_len + 1, init: u8(`a`)}
+		trunc[prefix_len] = u8(0xc2)
+		for t := 0; t < 4; t++ {
+			off := first_invalid_utf8_offset_with_mask(trunc, tier_masks[t], tier_allow[t]) or {
+				-1
+			}
+			assert off == prefix_len
+		}
+		unsafe { trunc.free() }
+
+		mut trunc3 := []u8{len: prefix_len + 2, init: u8(`a`)}
+		trunc3[prefix_len] = u8(0xe2)
+		trunc3[prefix_len + 1] = u8(0x82)
+		for t := 0; t < 4; t++ {
+			off := first_invalid_utf8_offset_with_mask(trunc3, tier_masks[t], tier_allow[t]) or {
+				-1
+			}
+			assert off == prefix_len
+		}
+		unsafe { trunc3.free() }
+
+		mut trunc4 := []u8{len: prefix_len + 3, init: u8(`a`)}
+		trunc4[prefix_len] = u8(0xf0)
+		trunc4[prefix_len + 1] = u8(0x9f)
+		trunc4[prefix_len + 2] = u8(0x98)
+		for t := 0; t < 4; t++ {
+			off := first_invalid_utf8_offset_with_mask(trunc4, tier_masks[t], tier_allow[t]) or {
+				-1
+			}
+			assert off == prefix_len
+		}
+		unsafe { trunc4.free() }
+	}
+
+	// Dense pure-multibyte streams (Latin 2B, CJK 3B, Emoji 4B) across multiple 32B blocks,
+	// with valid end and single-byte corruption at every position.
+	mut multi := []u8{len: 132}
+	defer {
+		unsafe { multi.free() }
+	}
+	for i := 0; i < 44; i++ {
+		multi[i * 3] = u8(0xe2)
+		multi[i * 3 + 1] = u8(0x82)
+		multi[i * 3 + 2] = u8(0xac)
+	}
+	for t := 0; t < 4; t++ {
+		assert first_invalid_utf8_offset_with_mask(multi, tier_masks[t], tier_allow[t]) == none
+	}
+	for pos := 0; pos < 132; pos++ {
+		saved := multi[pos]
+		multi[pos] = u8(0xff)
+		oracle := first_invalid_utf8_offset_with_mask(multi, 0, false)
+		for t := 0; t < 4; t++ {
+			assert first_invalid_utf8_offset_with_mask(multi, tier_masks[t], tier_allow[t]) == oracle
+		}
+		multi[pos] = saved
+	}
+
+	// Exhaustive 256x256 (b0, b1) pair check truly crossing SIMD vector boundaries:
+	// leading valid 2-byte codepoint (0xc2 0xa2) prevents leading ASCII skip so AVX2 (32B)
+	// and SSE4.2 (16B) Keiser-Lemire start at offset 0 and cross block boundaries at 15..16,
+	// 31..32, and 63..64.
+	mut pair_buf := []u8{len: 96, init: u8(`a`)}
+	defer {
+		unsafe { pair_buf.free() }
+	}
+	pair_buf[0] = u8(0xc2)
+	pair_buf[1] = u8(0xa2)
+	for b0 := 0; b0 < 256; b0++ {
+		pair_buf[31] = u8(b0)
+		for b1 := 0; b1 < 256; b1++ {
+			pair_buf[32] = u8(b1)
+			oracle := first_invalid_utf8_offset_with_mask(pair_buf, 0, false)
+			for t := 0; t < 4; t++ {
+				assert first_invalid_utf8_offset_with_mask(pair_buf, tier_masks[t], tier_allow[t]) == oracle
+			}
+		}
+	}
+	pair_buf[31] = u8(`a`)
+	pair_buf[32] = u8(`a`)
+	// Also verify 15..16 (SSE4.2 lane boundary) and 63..64 (second AVX2 boundary) crossings.
+	cross_offsets := [15, 63]!
+	sample_bytes := [u8(0x00), 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xc1, 0xc2, 0xe0,
+		0xed, 0xf0, 0xf4, 0xf5, 0xff]!
+	for cross in cross_offsets {
+		for b0 in sample_bytes {
+			pair_buf[cross] = b0
+			for b1 in sample_bytes {
+				pair_buf[cross + 1] = b1
+				oracle := first_invalid_utf8_offset_with_mask(pair_buf, 0, false)
+				for t := 0; t < 4; t++ {
+					assert first_invalid_utf8_offset_with_mask(pair_buf, tier_masks[t],
+						tier_allow[t]) == oracle
+				}
+			}
+		}
+		pair_buf[cross] = u8(`a`)
+		pair_buf[cross + 1] = u8(`a`)
+	}
+}
+
+fn test_simd_find_subslice_tiers_and_zero_overread() {
+	host_mask := cpu.host_dispatch_mask()
+	simd_ok := cpu.simd_compiled()
+	tier_masks := [u64(0), u64(0), host_mask]!
+	tier_allow := [false, simd_ok, simd_ok]!
+
+	// Exact-cap buffers across offsets 0..31 to catch any SIMD overread under ASan.
+	ndl_short := [u8(`K`), `E`, `R`, `N`, `E`, `L`]
+	ndl_same := [u8(`a`), `b`, `a`, `b`, `a`]
+	defer {
+		unsafe {
+			ndl_short.free()
+			ndl_same.free()
+		}
+	}
+	for off := 0; off < 32; off++ {
+		mut exact := []u8{len: off + 80, init: u8(`x`)}
+		for k := 0; k < ndl_short.len; k++ {
+			exact[off + 74 + k] = ndl_short[k]
+		}
+		sub := unsafe { exact[off..off + 80] }
+		for t := 0; t < 3; t++ {
+			assert find_subslice_with_mask(sub, ndl_short, tier_masks[t], tier_allow[t]) == ?int(74)
+			assert find_subslice_with_mask(sub, ndl_same, tier_masks[t], tier_allow[t]) == none
+		}
+		unsafe { exact.free() }
+	}
+
+	// Verify tier parity on needle lengths 0..40 placed at every position of a 100B haystack.
+	mut hay := []u8{len: 100}
+	mut ndl := []u8{len: 40}
+	defer {
+		unsafe {
+			hay.free()
+			ndl.free()
+		}
+	}
+	for i := 0; i < 100; i++ {
+		hay[i] = u8((i * 19 + 3) & 0x0f)
+	}
+	for m in [0, 1, 2, 3, 7, 15, 16, 17, 31, 32, 33, 40] {
+		for start in [0, 1, 15, 16, 31, 32, 60] {
+			if start + m > hay.len {
+				continue
+			}
+			for k := 0; k < m; k++ {
+				ndl[k] = hay[start + k]
+			}
+			sn := unsafe { ndl[0..m] }
+			oracle := find_subslice_with_mask(hay, sn, 0, false)
+			for t := 0; t < 3; t++ {
+				assert find_subslice_with_mask(hay, sn, tier_masks[t], tier_allow[t]) == oracle
+			}
+		}
 	}
 }
 

@@ -1,0 +1,263 @@
+module edit
+
+import base.errors
+
+fn test_distance_and_within_u8_basics() ! {
+	mut scratch := []int{len: 64}
+	defer {
+		unsafe { scratch.free() }
+	}
+	empty := []u8{}
+	abc := [u8(`a`), `b`, `c`]
+	aba := [u8(`a`), `b`, `a`]
+	a_one := [u8(`a`)]
+	kitten := [u8(`k`), `i`, `t`, `t`, `e`, `n`]
+	sitting := [u8(`s`), `i`, `t`, `t`, `i`, `n`, `g`]
+	defer {
+		unsafe {
+			abc.free()
+			aba.free()
+			a_one.free()
+			kitten.free()
+			sitting.free()
+		}
+	}
+
+	assert distance_u8_into(mut scratch, empty, empty)! == 0
+	assert distance_u8_into(mut scratch, empty, abc)! == 3
+	assert distance_u8_into(mut scratch, abc, empty)! == 3
+	assert distance_u8_into(mut scratch, abc, abc)! == 0
+	// Overlapping prefix+suffix ('aba' vs 'a'): prefix 'a' leaves 'ba' vs '' -> distance 2.
+	assert distance_u8_into(mut scratch, aba, a_one)! == 2
+	assert distance_u8_into(mut scratch, a_one, aba)! == 2
+	assert distance_u8_into(mut scratch, kitten, sitting)! == 3
+
+	// WithinOutcome k-1, k, k+1 boundaries (distance == 3).
+	o2 := within_u8_into(mut scratch, kitten, sitting, 2)!
+	assert !o2.within && o2.distance == 0
+	o3 := within_u8_into(mut scratch, kitten, sitting, 3)!
+	assert o3.within && o3.distance == 3
+	o4 := within_u8_into(mut scratch, kitten, sitting, 4)!
+	assert o4.within && o4.distance == 3
+	omax := within_u8_into(mut scratch, kitten, sitting, max_int)!
+	assert omax.within && omax.distance == 3
+
+	// k = 0 exact match vs mismatch.
+	o0_eq := within_u8_into(mut scratch, abc, abc, 0)!
+	assert o0_eq.within && o0_eq.distance == 0
+	o0_neq := within_u8_into(mut scratch, abc, aba, 0)!
+	assert !o0_neq.within && o0_neq.distance == 0
+
+	// Length-difference fast rejection.
+	o_diff := within_u8_into(mut scratch, a_one, sitting, 5)!
+	assert !o_diff.within && o_diff.distance == 0
+}
+
+fn test_distance_and_within_u32_and_errors_atomic() ! {
+	a := [u32(0), 0x1f600, 0xdeadbeef, max_u32]
+	b := [u32(0), 0x1f601, 0xdeadbeef, 42, max_u32]
+	mut scratch := []int{len: distance_scratch_len(a.len, b.len)!}
+	defer {
+		unsafe {
+			a.free()
+			b.free()
+			scratch.free()
+		}
+	}
+	assert distance_u32_into(mut scratch, a, b)! == 2
+	w1 := within_u32_into(mut scratch, a, b, 1)!
+	assert !w1.within && w1.distance == 0
+	w2 := within_u32_into(mut scratch, a, b, 2)!
+	assert w2.within && w2.distance == 2
+
+	// Negative max_dist rejected without touching scratch.
+	mut guard := [777, 888]
+	defer {
+		unsafe { guard.free() }
+	}
+	if _ := within_u32_into(mut guard, a, b, -1) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_limit
+		assert errors.category_of(err) == .invalid_input
+		errors.destroy_error(err)
+	}
+	assert guard[0] == 777 && guard[1] == 888
+
+	// Undersized scratch rejected atomically (err_scratch_too_small).
+	x := [u8(`a`), `b`, `c`, `d`]
+	y := [u8(`w`), `x`, `y`, `z`]
+	defer {
+		unsafe {
+			x.free()
+			y.free()
+		}
+	}
+	if _ := distance_u8_into(mut guard, x, y) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_scratch_too_small
+		assert errors.category_of(err) == .invalid_input
+		errors.destroy_error(err)
+	}
+	assert guard[0] == 777 && guard[1] == 888
+
+	if _ := within_u8_into(mut guard, x, y, 3) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_scratch_too_small
+		errors.destroy_error(err)
+	}
+	assert guard[0] == 777 && guard[1] == 888
+
+	// Scratch helper boundary errors.
+	if _ := distance_scratch_len(-1, 5) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_limit
+		errors.destroy_error(err)
+	}
+	if _ := within_scratch_len(5, 5, -1) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_limit
+		errors.destroy_error(err)
+	}
+	assert within_scratch_len(1000, 1000, 2)! == 3
+	assert within_scratch_len(5, 100, 2)! == 0
+	if _ := distance_scratch_len(max_int, max_int) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_overflow
+		assert errors.category_of(err) == .invalid_input
+		errors.destroy_error(err)
+	}
+	if _ := within_scratch_len(max_int, max_int, max_int) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_overflow
+		assert errors.category_of(err) == .invalid_input
+		errors.destroy_error(err)
+	}
+}
+
+fn test_myers_u8_and_u32_boundaries_and_reuse() ! {
+	// Lengths 0, 1, 2, 63, 64 valid; 65 rejected with err_pattern_too_long.
+	empty8 := []u8{}
+	p0 := compile_myers_u8(empty8)!
+	assert p0.is_valid() && p0.len() == 0
+	t5 := [u8(`h`), `e`, `l`, `l`, `o`]
+	defer {
+		unsafe { t5.free() }
+	}
+	assert p0.distance(t5)! == 5
+	assert p0.distance(empty8)! == 0
+
+	// Length 64 specifically exercises high_bit = u64(1) << 63 (bit 63!).
+	mut p64_bytes := []u8{len: 64}
+	mut t64_bytes := []u8{len: 64}
+	defer {
+		unsafe {
+			p64_bytes.free()
+			t64_bytes.free()
+		}
+	}
+	for i := 0; i < 64; i++ {
+		p64_bytes[i] = u8(`a` + (i % 26))
+		t64_bytes[i] = p64_bytes[i]
+	}
+	t64_bytes[63] = u8(`Z`) // change specifically at bit 63!
+	pat64 := compile_myers_u8(p64_bytes)!
+	assert pat64.len() == 64
+	assert pat64.distance(p64_bytes)! == 0
+	assert pat64.distance(t64_bytes)! == 1
+	w64_no := pat64.within(t64_bytes, 0)!
+	assert !w64_no.within && w64_no.distance == 0
+	w64_yes := pat64.within(t64_bytes, 1)!
+	assert w64_yes.within && w64_yes.distance == 1
+
+	// Compiled pattern reused across different texts with shared prefixes/suffixes.
+	mut t64_del_last := []u8{len: 63}
+	defer {
+		unsafe { t64_del_last.free() }
+	}
+	for i := 0; i < 63; i++ {
+		t64_del_last[i] = p64_bytes[i]
+	}
+	assert pat64.distance(t64_del_last)! == 1
+
+	// Length 65 rejected.
+	p65_bytes := []u8{len: 65, init: u8(`a`)}
+	defer {
+		unsafe { p65_bytes.free() }
+	}
+	if _ := compile_myers_u8(p65_bytes) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_pattern_too_long
+		assert errors.category_of(err) == .invalid_input
+		errors.destroy_error(err)
+	}
+	if _ := myers_distance_u8(p65_bytes, p64_bytes) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_pattern_too_long
+		errors.destroy_error(err)
+	}
+
+	// Uninitialized zero value fails closed.
+	uninit8 := MyersPatternU8{}
+	assert !uninit8.is_valid()
+	if _ := uninit8.distance(t5) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+
+	// u32 Myers with 64 distinct full-range symbols (0, max_u32, Unicode, hash stress).
+	mut p64_u32 := []u32{len: 64}
+	mut t64_u32 := []u32{len: 64}
+	defer {
+		unsafe {
+			p64_u32.free()
+			t64_u32.free()
+		}
+	}
+	for i := 0; i < 64; i++ {
+		sym := if i == 0 {
+			u32(0)
+		} else if i == 63 {
+			max_u32
+		} else {
+			u32(i * 128 + 7)
+		}
+		p64_u32[i] = sym
+		t64_u32[i] = sym
+	}
+	t64_u32[0] = u32(999999)
+	t64_u32[63] = u32(888888)
+	pat32 := compile_myers_u32(p64_u32)!
+	assert pat32.distance(p64_u32)! == 0
+	assert pat32.distance(t64_u32)! == 2
+	assert myers_distance_u32(p64_u32, t64_u32)! == 2
+
+	p65_u32 := []u32{len: 65}
+	defer {
+		unsafe { p65_u32.free() }
+	}
+	if _ := compile_myers_u32(p65_u32) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_pattern_too_long
+		errors.destroy_error(err)
+	}
+	uninit32 := MyersPatternU32{}
+	assert !uninit32.is_valid()
+	if _ := uninit32.within(t64_u32, 2) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+}

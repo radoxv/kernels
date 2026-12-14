@@ -1,6 +1,6 @@
 drift = "0.3"
 id = "kernels-bits"
-intent = "Verify zero-valid bulk popcount, non-contiguous bit-order-preserving PEXT/PDEP extract/deposit with extra-bit ignoring, Castagnoli CRC32C check vector and streaming split equivalence, find_first_set, and alias-checked bulk bitwise ops in module kernels.bits."
+intent = "Verify zero-valid bulk popcount, non-contiguous bit-order-preserving PEXT/PDEP extract/deposit with extra-bit ignoring, Castagnoli CRC32C check vector and streaming split equivalence, find_first_set, sparse CTZ set-bit enumeration with partial-word masking and atomic buffer checks, and alias-checked bulk bitwise ops in module kernels.bits."
 
 [use]
 profile = "kernels-api@1"
@@ -12,7 +12,10 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["bits/bits.v", "bits/bits_simd.h", "bits/bits_test.v", "bits/bits_laws_test.v", "bits/bits_simd_test.v"]
+code = [
+  "bits/bits.v", "bits/bits_simd.h", "bits/bits_test.v", "bits/bits_laws_test.v",
+  "bits/bits_simd_test.v",
+]
 
 [cases.popcount-zero-and-slice]
 at = ["unit"]
@@ -116,6 +119,54 @@ then.ok = false
 then.error_code = "20202"
 then.category = "invalid_input"
 then.text_output = "10,20,30,40"
+
+[cases.decode-set-bits-zero-universe-and-zero-words]
+at = ["unit"]
+writes = []
+when.operation = "decode_set_bits_zero"
+then.ok = true
+then.error_code = ""
+then.int_output = 0
+then.int_secondary = 0
+
+[cases.decode-set-bits-exact-64-multiple]
+at = ["unit"]
+writes = ["out"]
+when.operation = "decode_set_bits_exact_64"
+then.ok = true
+then.error_code = ""
+then.int_output = 4
+then.text_output = "0,63,64,127"
+
+[cases.decode-set-bits-partial-last-word-masked]
+at = ["unit"]
+writes = ["out"]
+when.operation = "decode_set_bits_partial"
+when.int_arg = 67
+then.ok = true
+then.error_code = ""
+then.int_output = 5
+then.text_output = "1,3,64,65,66"
+
+[cases.decode-set-bits-buffer-too-small-atomic]
+at = ["unit"]
+writes = []
+when.operation = "decode_set_bits_small_dst"
+when.int_arg = 67
+then.ok = false
+then.error_code = "20205"
+then.category = "invalid_input"
+then.text_output = "111,222,333"
+
+[cases.decode-set-bits-invalid-bit-len-atomic]
+at = ["unit"]
+writes = []
+when.operation = "decode_set_bits_invalid_len"
+when.int_arg = -1
+then.ok = false
+then.error_code = "20204"
+then.category = "invalid_input"
+then.text_output = "111,222,333"
 
 [approval]
 behavior_ref = "dr2b:cf93373e7a32"
