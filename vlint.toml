@@ -14,6 +14,7 @@ include = [
 	"cpu/**/*.v",
 	"bits/**/*.v",
 	"bytes/**/*.v",
+	"edit/**/*.v",
 	"arith/**/*.v",
 	"random/**/*.v",
 	"units/**/*.v",
