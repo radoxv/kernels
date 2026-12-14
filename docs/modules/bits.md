@@ -3,7 +3,7 @@
 - **Import:** `import kernels.bits`
 - **Files:** `bits/bits.v`, `bits/bits_simd.h` (`module bits`)
 - **Runtime imports:** `kernels.cpu`, `memory`, `base.errors`, `math.bits` (vlib)
-- **Canonical owner of:** bulk popcount (`popcount_u64`, `popcount_u32`, `popcount_u64_slice`, `popcount_bytes`), portable PEXT/PDEP (`extract_u64`, `deposit_u64`, `extract_u32`, `deposit_u32`), Castagnoli CRC32C (`crc32c_init`, `crc32c_update`, `crc32c_finalize`, `crc32c`), bulk bitwise slice transforms (`bitwise_and_into`, `bitwise_or_into`, `bitwise_xor_into`, `bitwise_not_into`), and `find_first_set_u64_slice`.
+- **Canonical owner of:** bulk popcount (`popcount_u64`, `popcount_u32`, `popcount_u64_slice`, `popcount_bytes`), portable PEXT/PDEP (`extract_u64`, `deposit_u64`, `extract_u32`, `deposit_u32`), Castagnoli CRC32C (`crc32c_init`, `crc32c_update`, `crc32c_finalize`, `crc32c`), bulk bitwise slice transforms (`bitwise_and_into`, `bitwise_or_into`, `bitwise_xor_into`, `bitwise_not_into`), `find_first_set_u64_slice`, and sparse CTZ set-bit enumeration (`decode_set_bits_into`).
 
 Builds directly above `vlib/math.bits` without reimplementing scalar bit
 intrinsics, adding portable bulk bit manipulation, bit-order-stable PEXT/PDEP
@@ -21,6 +21,8 @@ reference bit-for-bit.
 | `err_length_mismatch` | `20201` | `.invalid_input` | Slice lengths differ in bulk bitwise `*_into` operation |
 | `err_invalid_policy` | `20202` | `.invalid_input` | `.unset` `memory.AliasPolicy` |
 | `err_overlap_denied` | `20203` | `.conflict` | Disallowed or staggered partial overlap between `out` and inputs |
+| `err_invalid_bit_len` | `20204` | `.invalid_input` | Negative `bit_len` or `words` shorter than `ceil(bit_len / 64)` in `decode_set_bits_into` |
+| `err_buffer_too_small` | `20205` | `.invalid_input` | `dst.len` smaller than the number of active bits in `[0, bit_len)` |
 
 ## Public Operations
 
@@ -56,3 +58,7 @@ staggered partial overlap atomically with `err_overlap_denied`.
 - `pub fn bitwise_xor_into(mut out []u64, a []u64, b []u64, policy memory.AliasPolicy) !`
 - `pub fn bitwise_not_into(mut out []u64, a []u64, policy memory.AliasPolicy) !`
 - `pub fn find_first_set_u64_slice(words []u64) ?u64` — returns 0-based bit index (`u64(word_idx) * 64 + u64(trailing_zeros_64(w))`) of the lowest set bit across `words`, or `none` if all words are zero.
+- `pub fn decode_set_bits_into(mut dst []int, words []u64, bit_len int) !int`
+  - Enumerates every set bit position in `[0, bit_len)` in strictly ascending order into `dst` using `math.bits.trailing_zeros_64` on non-zero words and `w &= w - 1`, returning the number of indices written (0 heap allocations).
+  - Strictly masks out bits `>= bit_len` in the final partial word (`bit_len % 64 != 0`) and ignores any words beyond `ceil(bit_len / 64)` without ever shifting by 64.
+  - Validates `bit_len >= 0`, `words.len >= ceil(bit_len / 64)` (`err_invalid_bit_len`), and sufficient `dst.len` (`err_buffer_too_small`, using fast popcount preflight whenever `dst.len < bit_len`) before writing a single element to `dst` (error atomicity).

@@ -1,0 +1,130 @@
+drift = "0.3"
+id = "kernels-edit"
+intent = "Verify zero-allocation exact Levenshtein distance with overlapping affix trimming, Ukkonen banded threshold outcomes (distinct from errors), Myers 64-bit bit-vector search up to bit 63 with compiled pattern reuse, and atomic error handling over byte and u32 slices in module kernels.edit."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.edit"
+writes = ["scratch"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["edit/distance.v", "edit/myers.v", "edit/edit_test.v", "edit/edit_laws_test.v"]
+
+[cases.distance-u8-overlapping-affixes-exact]
+at = ["unit"]
+writes = []
+when.operation = "distance_u8"
+when.text_arg = "aba"
+when.text_secondary = "a"
+then.ok = true
+then.error_code = ""
+then.int_output = 2
+
+[cases.within-u8-exceeding-threshold-is-outcome]
+at = ["unit"]
+writes = ["scratch"]
+when.operation = "within_u8"
+when.text_arg = "kitten"
+when.text_secondary = "sitting"
+when.int_limit = 2
+then.ok = true
+then.error_code = ""
+then.bool_output = false
+then.int_output = 0
+
+[cases.within-u8-at-and-above-threshold-exact]
+at = ["unit"]
+writes = ["scratch"]
+when.operation = "within_u8_k_and_kplus1"
+when.text_arg = "kitten"
+when.text_secondary = "sitting"
+when.int_limit = 3
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+then.int_output = 3
+then.int_secondary = 3
+
+[cases.distance-u32-symbols-exact]
+at = ["unit"]
+writes = ["scratch"]
+when.operation = "distance_u32"
+when.samples = [0, 128512, 42]
+when.samples_b = [0, 128513, 42, 99]
+then.ok = true
+then.error_code = ""
+then.int_output = 2
+
+[cases.within-negative-limit-rejected-atomic]
+at = ["unit"]
+writes = []
+when.operation = "within_negative_limit"
+when.samples = [777, 888]
+when.int_limit = -1
+then.ok = false
+then.error_code = "21001"
+then.category = "invalid_input"
+then.text_output = "777,888"
+
+[cases.distance-scratch-too-small-rejected-atomic]
+at = ["unit"]
+writes = []
+when.operation = "distance_scratch_too_small"
+when.text_arg = "abcd"
+when.text_secondary = "wxyz"
+when.samples = [777, 888]
+then.ok = false
+then.error_code = "21002"
+then.category = "invalid_input"
+then.text_output = "777,888"
+
+[cases.myers-u8-full-64-bit63-exact]
+at = ["unit"]
+writes = []
+when.operation = "myers_u8_bit63"
+then.ok = true
+then.error_code = ""
+then.int_output = 1
+then.bool_output = true
+
+[cases.myers-u8-pattern-over-64-rejected]
+at = ["unit"]
+writes = []
+when.operation = "myers_u8_too_long"
+when.int_input = 65
+then.ok = false
+then.error_code = "21003"
+then.category = "invalid_input"
+
+[cases.myers-u8-compiled-reuse-without-trim-corruption]
+at = ["unit"]
+writes = []
+when.operation = "myers_u8_compiled_reuse"
+when.text_arg = "abcdef"
+then.ok = true
+then.error_code = ""
+then.text_output = "0|1|3"
+
+[cases.myers-u8-uninitialized-rejected]
+at = ["unit"]
+writes = []
+when.operation = "myers_u8_uninit"
+then.ok = false
+then.error_code = "21004"
+then.category = "invalid_input"
+
+[cases.myers-u32-symbols-exact]
+at = ["unit"]
+writes = []
+when.operation = "myers_u32"
+when.samples = [0, 128512, 42]
+when.samples_b = [0, 128513, 42, 99]
+then.ok = true
+then.error_code = ""
+then.int_output = 2
+then.bool_output = true

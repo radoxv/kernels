@@ -162,3 +162,86 @@ fn test_law_xor_into_involution_unaligned_lengths() ! {
 	xor_into(mut rt, out, b, .forbid_overlap)!
 	assert equal_bytes(rt, a)
 }
+
+fn oracle_find_subslice_naive(haystack []u8, needle []u8) ?int {
+	if needle.len == 0 {
+		return 0
+	}
+	if needle.len > haystack.len {
+		return none
+	}
+	limit := haystack.len - needle.len
+	for i := 0; i <= limit; i++ {
+		mut ok := true
+		for j := 0; j < needle.len; j++ {
+			if haystack[i + j] != needle[j] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return i
+		}
+	}
+	return none
+}
+
+fn test_law_find_subslice_exhaustive_small_alphabets() {
+	// Exhaustive all binary needles len 0..7 against a de Bruijn-rich haystack of len 80.
+	mut hay := []u8{len: 80}
+	mut ndl := []u8{len: 7}
+	defer {
+		unsafe {
+			hay.free()
+			ndl.free()
+		}
+	}
+	mut st := u64(0x123456789abcdef1)
+	for i := 0; i < 80; i++ {
+		st = st * u64(6364136223846793005) + u64(1442695040888963407)
+		hay[i] = u8((st >> 33) & 1)
+	}
+	for m := 0; m <= 7; m++ {
+		total := 1 << m
+		for mask := 0; mask < total; mask++ {
+			for k := 0; k < m; k++ {
+				ndl[k] = u8((mask >> k) & 1)
+			}
+			sn := unsafe { ndl[0..m] }
+			assert find_subslice(hay, sn) == oracle_find_subslice_naive(hay, sn)
+			// Also check shorter haystacks (< 32B, bypassing prefilter) and pure Two-Way path.
+			sh_short := unsafe { hay[0..21] }
+			assert find_subslice(sh_short, sn) == oracle_find_subslice_naive(sh_short, sn)
+		}
+	}
+
+	// Exhaustive ternary needles len 1..5 over {0, 1, 2} against periodic+mixed haystack.
+	mut hay3 := []u8{len: 96}
+	mut ndl3 := []u8{len: 5}
+	defer {
+		unsafe {
+			hay3.free()
+			ndl3.free()
+		}
+	}
+	for i := 0; i < 48; i++ {
+		hay3[i] = u8(i % 3)
+	}
+	for i := 48; i < 96; i++ {
+		st = st * u64(6364136223846793005) + u64(1442695040888963407)
+		hay3[i] = u8((st >> 32) % 3)
+	}
+	mut pow3 := 1
+	for m := 1; m <= 5; m++ {
+		pow3 *= 3
+		for code := 0; code < pow3; code++ {
+			mut v := code
+			for k := 0; k < m; k++ {
+				ndl3[k] = u8(v % 3)
+				v /= 3
+			}
+			sn := unsafe { ndl3[0..m] }
+			assert find_subslice(hay3, sn) == oracle_find_subslice_naive(hay3, sn)
+		}
+	}
+}

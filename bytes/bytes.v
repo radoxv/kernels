@@ -17,6 +17,10 @@ fn C.kernels_bytes_simd_is_ascii_avx2(buf &u8, n u64) u32
 fn C.kernels_bytes_simd_is_ascii_sse2(buf &u8, n u64) u32
 fn C.kernels_bytes_simd_ascii_prefix_avx2(buf &u8, n u64) u64
 fn C.kernels_bytes_simd_ascii_prefix_sse2(buf &u8, n u64) u64
+fn C.kernels_bytes_simd_utf8_prefix_avx2(buf &u8, n u64) u64
+fn C.kernels_bytes_simd_utf8_prefix_sse42(buf &u8, n u64) u64
+fn C.kernels_bytes_simd_find_pair_avx2(buf &u8, n u64, b0 u8, b1 u8, off1 u64) i64
+fn C.kernels_bytes_simd_find_pair_sse2(buf &u8, n u64, b0 u8, b1 u8, off1 u64) i64
 fn C.kernels_bytes_simd_equal_avx2(a &u8, b &u8, n u64) u32
 fn C.kernels_bytes_simd_equal_sse2(a &u8, b &u8, n u64) u32
 fn C.kernels_bytes_simd_xor_avx2(out &u8, a &u8, b &u8, n u64)
@@ -278,8 +282,42 @@ pub fn validate_utf8(buf []u8) ! {
 
 fn first_invalid_utf8_offset_with_mask(buf []u8, mask u64, allow_simd bool) ?int {
 	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
-	use_avx2 := (mask & avx2_mask) == avx2_mask
+	use_avx2 := allow_simd && (mask & avx2_mask) == avx2_mask
+	use_sse42 := allow_simd && (mask & cpu.feature_bit(.sse42)) != 0
 	mut i := 0
+	// Fast-skip leading ASCII via SWAR + SIMD without touching Keiser-Lemire tables
+	// (keeps pure ASCII and <32B inputs at zero overhead).
+	if buf.len >= 8 && (load_u64_le(&u8(buf.data)) & u64(0x8080808080808080)) == 0 {
+		i = 8
+		if use_avx2 && buf.len - i >= 32 {
+			i += int(C.kernels_bytes_simd_ascii_prefix_avx2(unsafe { &u8(buf.data) + i },
+				u64(buf.len - i)))
+		} else if allow_simd && buf.len - i >= 16 {
+			i += int(C.kernels_bytes_simd_ascii_prefix_sse2(unsafe { &u8(buf.data) + i },
+				u64(buf.len - i)))
+		}
+		for buf.len - i >= 8
+			&& (load_u64_le(unsafe { &u8(buf.data) + i }) & u64(0x8080808080808080)) == 0 {
+			i += 8
+		}
+		if i >= buf.len {
+			return none
+		}
+	}
+	// Run Keiser-Lemire SIMD lookup-table validation once from the first non-ASCII block.
+	if use_avx2 && buf.len - i >= 32 {
+		i += int(C.kernels_bytes_simd_utf8_prefix_avx2(unsafe { &u8(buf.data) + i },
+			u64(buf.len - i)))
+		if i >= buf.len {
+			return none
+		}
+	} else if !use_avx2 && use_sse42 && buf.len - i >= 16 {
+		i += int(C.kernels_bytes_simd_utf8_prefix_sse42(unsafe { &u8(buf.data) + i },
+			u64(buf.len - i)))
+		if i >= buf.len {
+			return none
+		}
+	}
 	for i < buf.len {
 		if buf.len - i >= 8
 			&& (load_u64_le(unsafe { &u8(buf.data) + i }) & u64(0x8080808080808080)) == 0 {

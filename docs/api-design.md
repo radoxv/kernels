@@ -19,7 +19,9 @@ evolving the library consistently.
    defines `.unset` as its zero value and fails closed.
 4. **Fail-closed zero values.** Struct zero values (`Struct{}`) and `.unset`
    enum values must be detectable and rejected rather than silently treated as
-   valid defaults.
+   valid defaults. The only deliberate exception is infallible streaming
+   hashers (`bytes.Sha256Hasher{}`), whose zero value is explicitly documented
+   as a valid empty FIPS 180-4 hasher (lazily initialized to the standard IV).
 5. **Explicit precision and scalar reference.** Every kernel ships an exact
    scalar reference path. Strict IEEE/integer modes are distinct from explicit
    `.approx` modes with documented error bounds and special-value behaviour.
@@ -59,7 +61,7 @@ types. Avoid filler suffixes (`Manager`, `Helper`, `Service`, `Base`, `Impl`).
 
 - Use `?T` for ordinary absence (`find`, `find_any`, `find_byte`,
   `find_first_set_u64_slice`) and `!T` for failure conditions.
-- Define disjoint local integer error codes (`20000..20999`, one 100-code block
+- Define disjoint local integer error codes (`20000..21099`, one 100-code block
   per module) paired with canonical `base.errors.Code` categories via
   `base.errors.new_literal(...)`. Tests and DRIFT contracts assert on stable
   numeric codes and categories rather than fragile diagnostic prose.

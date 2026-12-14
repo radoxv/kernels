@@ -341,4 +341,119 @@ fn test_utf8_rfc3629_boundaries_and_nil_empty_slices() ! {
 	xor_into(mut empty_out, empty, empty, .forbid_overlap)!
 	and_into(mut empty_out, empty, empty, .forbid_overlap)!
 	or_into(mut empty_out, empty, empty, .forbid_overlap)!
+	assert find_subslice(empty, empty) == ?int(0)
+}
+
+fn test_find_subslice_two_way_cases() {
+	empty := []u8{}
+	hay := 'hello\x00world hello\x00world'.bytes()
+	n_world := 'world'.bytes()
+	n_nul := '\x00w'.bytes()
+	n_absent := 'xyz'.bytes()
+	n_long := 'hello\x00world hello\x00world!'.bytes()
+	n_one := 'w'.bytes()
+	defer {
+		unsafe {
+			hay.free()
+			n_world.free()
+			n_nul.free()
+			n_absent.free()
+			n_long.free()
+			n_one.free()
+		}
+	}
+
+	assert find_subslice(empty, empty) == ?int(0)
+	assert find_subslice(hay, empty) == ?int(0)
+	assert find_subslice(empty, n_one) == none
+	assert find_subslice(hay, n_long) == none
+	assert find_subslice(hay, hay) == ?int(0)
+	assert find_subslice(hay, n_one) == ?int(6)
+	assert find_subslice(hay, n_world) == ?int(6)
+	assert find_subslice(hay, n_nul) == ?int(5)
+	assert find_subslice(hay, n_absent) == none
+
+	// Periodic and tricky critical-factorization needles (including 'cbbc' and 'aaab').
+	h_cbbc := 'xbbcbbc'.bytes()
+	n_cbbc := 'cbbc'.bytes()
+	defer {
+		unsafe {
+			h_cbbc.free()
+			n_cbbc.free()
+		}
+	}
+	assert find_subslice(h_cbbc, n_cbbc) == ?int(3)
+
+	// Adversarial periodic prefix flooding short-needle prefilter into Two-Way fallback:
+	// needle is a*12 + 'b' + a*11 (prefilter probes b0='a' at 0 and b1='b' at off1=12).
+	// Placing two blocks of (a*12 + b*12) at the start produces 24 false pair hits before
+	// offset 36 (16th hit at offset 27 < 16*24=384), forcing the Two-Way fallback path.
+	mut adv_hay := []u8{len: 2048, init: u8(`a`)}
+	mut adv_ndl := []u8{len: 24, init: u8(`a`)}
+	defer {
+		unsafe {
+			adv_hay.free()
+			adv_ndl.free()
+		}
+	}
+	for k := 12; k < 24; k++ {
+		adv_hay[k] = u8(`b`)
+	}
+	for k := 36; k < 48; k++ {
+		adv_hay[k] = u8(`b`)
+	}
+	adv_ndl[12] = u8(`b`)
+	assert find_subslice(adv_hay, adv_ndl) == none
+	adv_hay[2000 + 12] = u8(`b`)
+	assert find_subslice(adv_hay, adv_ndl) == ?int(2000)
+
+	// Alternating periodic needle ("ab"*12) with many false pair matches ("ab"*11 + "ac").
+	mut alt_ndl := []u8{len: 24}
+	mut alt_hay := []u8{len: 1024}
+	defer {
+		unsafe {
+			alt_ndl.free()
+			alt_hay.free()
+		}
+	}
+	for i := 0; i < 24; i++ {
+		alt_ndl[i] = if (i & 1) == 0 { u8(`a`) } else { u8(`b`) }
+	}
+	for blk := 0; blk < 40; blk++ {
+		base := blk * 24
+		for i := 0; i < 22; i++ {
+			alt_hay[base + i] = if (i & 1) == 0 { u8(`a`) } else { u8(`b`) }
+		}
+		alt_hay[base + 22] = u8(`a`)
+		alt_hay[base + 23] = u8(`c`)
+	}
+	for i := 960; i < 1024; i++ {
+		alt_hay[i] = u8(`x`)
+	}
+	assert find_subslice(alt_hay, alt_ndl) == none
+	for i := 0; i < 24; i++ {
+		alt_hay[980 + i] = alt_ndl[i]
+	}
+	assert find_subslice(alt_hay, alt_ndl) == ?int(980)
+
+	// Long needle (> 32 bytes) periodic and non-periodic.
+	mut long_hay := []u8{len: 300}
+	mut long_ndl := []u8{len: 48}
+	defer {
+		unsafe {
+			long_hay.free()
+			long_ndl.free()
+		}
+	}
+	for i := 0; i < 300; i++ {
+		long_hay[i] = u8(`a` + (i % 3))
+	}
+	for i := 0; i < 48; i++ {
+		long_ndl[i] = u8(`a` + ((i + 1) % 3))
+	}
+	assert find_subslice(long_hay, long_ndl) == ?int(1)
+	long_ndl[47] = u8(`z`)
+	assert find_subslice(long_hay, long_ndl) == none
+	long_hay[250 + 47] = u8(`z`)
+	assert find_subslice(long_hay, long_ndl) == ?int(250)
 }

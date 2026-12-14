@@ -173,3 +173,80 @@ fn test_bitwise_into_and_aliasing() ! {
 	}
 	assert short_out[0] == 99 && short_out[1] == 88
 }
+
+fn test_decode_set_bits_into_boundaries_and_atomicity() ! {
+	mut dst := []int{len: 256}
+	defer {
+		unsafe { dst.free() }
+	}
+	empty_u64 := []u64{}
+	mut empty_dst := []int{}
+
+	// Universe 0 succeeds even with empty words and empty dst.
+	assert decode_set_bits_into(mut empty_dst, empty_u64, 0)! == 0
+
+	// All-zero words yield 0.
+	zeros := [u64(0), 0, 0]
+	defer {
+		unsafe { zeros.free() }
+	}
+	assert decode_set_bits_into(mut dst, zeros, 192)! == 0
+
+	// Exact multiple of 64 (bit 0, bit 63, bit 64, bit 127) + extra dirty trailing word ignored.
+	words_exact := [u64(1) | (u64(1) << 63), u64(1) | (u64(1) << 63), max_u64]
+	defer {
+		unsafe { words_exact.free() }
+	}
+	n_exact := decode_set_bits_into(mut dst, words_exact, 128)!
+	assert n_exact == 4
+	assert dst[0] == 0 && dst[1] == 63 && dst[2] == 64 && dst[3] == 127
+
+	// Partial last word with ALL high bits >= bit_len set to 1 must strictly mask them out.
+	words_partial := [u64(0b1010), max_u64, max_u64]
+	defer {
+		unsafe { words_partial.free() }
+	}
+	n_part := decode_set_bits_into(mut dst, words_partial, 67)!
+	assert n_part == 5
+	assert dst[0] == 1 && dst[1] == 3 && dst[2] == 64 && dst[3] == 65 && dst[4] == 66
+
+	// bit_len = 63 (rem_bits = 63, masks out bit 63 only).
+	w_one := [max_u64]
+	defer {
+		unsafe { w_one.free() }
+	}
+	n63 := decode_set_bits_into(mut dst, w_one, 63)!
+	assert n63 == 63 && dst[0] == 0 && dst[62] == 62
+
+	// Negative bit_len and words too short rejected atomically.
+	mut guard := [111, 222, 333]
+	defer {
+		unsafe { guard.free() }
+	}
+	if _ := decode_set_bits_into(mut guard, w_one, -1) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_bit_len
+		assert errors.category_of(err) == .invalid_input
+		errors.destroy_error(err)
+	}
+	assert guard[0] == 111 && guard[1] == 222 && guard[2] == 333
+
+	if _ := decode_set_bits_into(mut guard, w_one, 65) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_bit_len
+		errors.destroy_error(err)
+	}
+	assert guard[0] == 111 && guard[1] == 222 && guard[2] == 333
+
+	// Insufficient dst buffer rejected atomically with err_buffer_too_small.
+	if _ := decode_set_bits_into(mut guard, words_partial, 67) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_buffer_too_small
+		assert errors.category_of(err) == .invalid_input
+		errors.destroy_error(err)
+	}
+	assert guard[0] == 111 && guard[1] == 222 && guard[2] == 333
+}

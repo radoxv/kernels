@@ -1,6 +1,6 @@
 drift = "0.3"
 id = "kernels-bytes"
-intent = "Verify lane-exact byte equality masks (including adjacent 0x00/0x01 lanes), zero-overread SWAR search across tail boundaries, strict RFC 3629 UTF-8 overlong and surrogate rejection with exact offsets, and uniform alias-checked byte transforms in module kernels.bytes."
+intent = "Verify lane-exact byte equality masks (including adjacent 0x00/0x01 lanes), zero-overread byte search, Two-Way substring search with bounded short-needle prefilter fallback, strict RFC 3629 UTF-8 validation with exact start-byte offsets across block boundaries, FIPS 180-4 SHA-256 digests, and uniform alias-checked byte transforms in module kernels.bytes."
 
 [use]
 profile = "kernels-api@1"
@@ -12,7 +12,10 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["bytes/bytes.v", "bytes/bytes_simd.h", "bytes/bytes_test.v", "bytes/bytes_laws_test.v", "bytes/bytes_simd_test.v"]
+code = [
+  "bytes/bytes.v", "bytes/bytes_simd.h", "bytes/sha256.v", "bytes/two_way.v", "bytes/bytes_test.v",
+  "bytes/bytes_laws_test.v", "bytes/bytes_simd_test.v", "bytes/sha256_test.v",
+]
 
 [cases.equal-mask-adjacent-zero-one-lanes]
 at = ["unit"]
@@ -112,6 +115,66 @@ when.operation = "xor_invalid_args"
 then.ok = true
 then.error_code = ""
 then.text_output = "20301|20302"
+
+[cases.sha256-nist-empty-and-abc]
+at = ["unit"]
+writes = []
+when.operation = "sha256_empty_and_abc"
+then.ok = true
+then.error_code = ""
+then.text_output = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+[cases.sha256-nist-448bit-boundary-streaming]
+at = ["unit"]
+writes = []
+when.operation = "sha256_nist_448_split"
+when.text_arg = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+when.int_arg = 29
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.text_output = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+
+[cases.utf8-simd-block-boundary-start-offset]
+at = ["unit"]
+writes = []
+when.operation = "utf8_boundary_31_32"
+then.ok = false
+then.error_code = "20305"
+then.category = "invalid_input"
+then.int_output = 31
+
+[cases.find-subslice-empty-and-oversize-needle]
+at = ["unit"]
+writes = []
+when.operation = "find_subslice_edges"
+when.text_arg = "hello"
+when.text_secondary = "hello!"
+then.ok = true
+then.error_code = ""
+then.int_output = 0
+then.bool_output = false
+
+[cases.find-subslice-periodic-and-nul-first-match]
+at = ["unit"]
+writes = []
+when.operation = "find_subslice_periodic_and_nul"
+when.text_arg = "xbbcbbc"
+when.text_secondary = "cbbc"
+then.ok = true
+then.error_code = ""
+then.int_output = 3
+then.int_secondary = 5
+then.bool_output = true
+
+[cases.find-subslice-adversarial-periodic-fallback]
+at = ["unit"]
+writes = []
+when.operation = "find_subslice_adversarial"
+then.ok = true
+then.error_code = ""
+then.int_output = 2000
+then.bool_output = true
 
 [approval]
 behavior_ref = "dr2b:4ea33bfb18c2"

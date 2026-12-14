@@ -145,3 +145,66 @@ fn test_law_bitwise_xor_involution_and_atomicity() ! {
 	bitwise_and_into(mut empty_out, empty_in, empty_in, .forbid_overlap)!
 	_ = memory.AliasPolicy.allow_overlap
 }
+
+fn oracle_decode_set_bits(words []u64, bit_len int) []int {
+	mut out := []int{cap: bit_len}
+	for pos := 0; pos < bit_len; pos++ {
+		if ((words[pos >> 6] >> u64(pos & 63)) & u64(1)) != 0 {
+			out << pos
+		}
+	}
+	return out
+}
+
+fn test_law_decode_set_bits_matches_bit_by_bit_oracle() ! {
+	mut words := []u64{len: 6}
+	mut dst := []int{len: 320}
+	defer {
+		unsafe {
+			words.free()
+			dst.free()
+		}
+	}
+	mut state := u64(0x9e3779b97f4a7c15)
+	for trial := 0; trial < 8; trial++ {
+		for i := 0; i < words.len; i++ {
+			state ^= state << 13
+			state ^= state >> 7
+			state ^= state << 17
+			words[i] = match trial {
+				0 { u64(0) }
+				1 { max_u64 }
+				2 { state & (state >> 1) & (state >> 2) } // sparse ~12.5%
+				else { state }
+			}
+		}
+		for bit_len in [0, 1, 2, 7, 31, 63, 64, 65, 127, 128, 129, 191, 192, 255, 256, 260] {
+			exp := oracle_decode_set_bits(words, bit_len)
+			// Test both full-size dst (>= bit_len) and exact-fit dst (== exp.len, triggers preflight).
+			n_full := decode_set_bits_into(mut dst, words, bit_len)!
+			assert n_full == exp.len
+			for k := 0; k < exp.len; k++ {
+				assert dst[k] == exp[k]
+				assert dst[k] < bit_len
+			}
+			// Reset destination with sentinel -1 before testing exact-fit preflight path.
+			for k := 0; k < exp.len; k++ {
+				dst[k] = -1
+			}
+			sentinel_pos := exp.len
+			if sentinel_pos < dst.len {
+				dst[sentinel_pos] = -999
+			}
+			mut exact_dst := unsafe { dst[0..exp.len] }
+			n_exact := decode_set_bits_into(mut exact_dst, words, bit_len)!
+			assert n_exact == exp.len
+			for k := 0; k < exp.len; k++ {
+				assert exact_dst[k] == exp[k]
+			}
+			if sentinel_pos < dst.len {
+				assert dst[sentinel_pos] == -999
+			}
+			unsafe { exp.free() }
+		}
+	}
+}

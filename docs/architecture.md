@@ -9,7 +9,7 @@ import DAG.
 ## 1. Repository Layout
 
 Root-level V module layout (`v.mod` with `name: 'kernels'` at repo root
-alongside `kernels.v` and 9 submodule directories) guarantees identical import
+alongside `kernels.v` and 10 submodule directories) guarantees identical import
 paths (`import kernels`, `import kernels.<submod>`) both inside the repository
 and from external `VMODULES` consumers (verified by `make ext-probe`).
 
@@ -22,12 +22,17 @@ cpu/                            # Layer 0: `kernels.cpu` (ISA + OS XCR0/HWCAP pr
 random/                         # Layer 0: `kernels.random` (versioned non-crypto PRNG, stream splitting, unbiased sampling)
 units/                          # Layer 0: `kernels.units` (SI/IEC dimensional Quantity, Bytes, checked time.Duration, Rate)
 decimal/                        # Layer 0: `kernels.decimal` (exact 18-digit scaled Decimal, DecimalContext, Currency, Money)
-bits/                           # Layer 1: `kernels.bits` (bulk popcount, PEXT/PDEP fallbacks, CRC32C, bulk bitwise ops)
+edit/                           # Layer 0: `kernels.edit` (affix-trimmed Ukkonen Levenshtein & Myers 64-bit bit-vector on []u8/[]u32)
+  distance.v
+  myers.v
+bits/                           # Layer 1: `kernels.bits` (bulk popcount, PEXT/PDEP fallbacks, CRC32C, sparse CTZ decode, bulk bitwise ops)
   bits.v
   bits_simd.h                   # Confined x86-64 SSE4.2 CRC32C, AVX2/POPCNT popcount, and AVX2/SSE2 bulk bitwise kernels
-bytes/                          # Layer 1: `kernels.bytes` (lane equal_mask, SWAR/SIMD find, RFC 3629 UTF-8, xor_into)
+bytes/                          # Layer 1: `kernels.bytes` (lane equal_mask, SWAR/SIMD find, Two-Way search, SIMD RFC 3629 UTF-8, SHA-256, xor_into)
   bytes.v
-  bytes_simd.h                  # Confined x86-64 AVX2/SSE2 find, count_byte, is_ascii, UTF-8 ASCII skip, equal_bytes, bitwise
+  bytes_simd.h                  # Confined x86-64 AVX2/SSE4.2/SSE2 find, pair prefilter, count_byte, is_ascii, Keiser-Lemire UTF-8, equal_bytes, bitwise
+  sha256.v                      # Pure-V zero-allocation FIPS 180-4 SHA-256 (single-shot + streaming Sha256Hasher)
+  two_way.v                     # Crochemore-Perrin Two-Way substring search with bounded short-needle prefilter
 numeric/                        # Layer 3: `kernels.numeric` (Neumaier Accumulator, pairwise/Dot2 reductions, Welford, Brent/bisection)
 arith/                          # Layer 4: `kernels.arith` (V6 `kernels.math` surface: FMA/AXPY, FastDivider, reciprocal, prefix scan)
   arith.v
@@ -38,16 +43,16 @@ docs/
   api-design.md                 # Design Standard 0.2 conventions and review checklist
   ownership-lifetime.md         # Default GC and -gc none ownership, error atomicity, semantic lint rules
   laws.md                       # Mathematical laws, precision bounds, and independent oracles per module
-  contract.md                   # DRIFT 0.3 assurance boundary (10 contracts)
+  contract.md                   # DRIFT 0.3 assurance boundary (11 contracts)
   testing.md                    # Verification gates and numeric claim boundaries
   governance.md                 # Owner-controlled DRIFT governance activation
   evidence.md                   # Evidence capture and reproducibility
   release.md                    # Release and packaging checklist
-  modules/                      # Per-module public API & invariant specifications (10 files)
+  modules/                      # Per-module public API & invariant specifications (11 files)
 .drift/
   config.toml                   # Area configuration
   profiles/kernels-api@1.toml   # Typed domain profile (bool/int/num/string/array)
-  contracts/kernels-*.toml      # 10 behavioural contracts (one per module)
+  contracts/kernels-*.toml      # 11 behavioural contracts (one per module)
 vlint.toml                      # Fail-closed semantic lint policy (gc_none = true, pinned v_version)
 examples/                       # Minimal compilable usage examples
 tools/                          # Dev-only scripts, pinned tools/v-commit, and tools/drift/ (bridge, tests, runners)
@@ -72,6 +77,7 @@ radoxv/kernels:
             kernels.random  ──► base.errors, (vlib: math, math.bits)
             kernels.units   ──► base.errors, (vlib: math, time)
             kernels.decimal ──► base.errors, (vlib: math.bits)
+            kernels.edit    ──► base.errors
 
 Allowed external runtime dependencies (pinned in .github/workflows/ci.yml):
   radoxv/memory             ──► radoxv/base
@@ -83,7 +89,7 @@ Allowed external runtime dependencies (pinned in .github/workflows/ci.yml):
 | Relation kind | Modules / artifacts | Enters runtime DAG? |
 | --- | --- | --- |
 | `runtime_import` | Edges shown above (`kernels.*`, `memory`, `base.errors`, audited `vlib`) | Yes |
-| `test_import` | `*_test.v` and `*_laws_test.v` files across root and 9 submodules | No (test build only) |
+| `test_import` | `*_test.v` and `*_laws_test.v` files across root and 10 submodules | No (test build only) |
 | `tool` | `tools/*.py`, `vlint`, `drift`, `tools/drift/tests/` | No |
 | `concept` | Registry logical edges (`units -> validate`, `decimal -> validate`) not requiring runtime `base.validate` | No |
 
@@ -168,8 +174,8 @@ co-import `import bytes as vbytes` and `import kernels.bytes as kbytes` cleanly
 - `kernels.bytes` and `kernels` reuse `memory.AliasPolicy`, `memory.View[T]`,
   and `memory.MutView[T]` from `radoxv/memory` without duplicating view types.
 
-### E. Stable Disjoint Error Code Ranges (`20000..20999`)
-Every error across all 10 modules is constructed with
+### E. Stable Disjoint Error Code Ranges (`20000..21099`)
+Every error across all 11 modules is constructed with
 `base.errors.new_literal(local_code, category, 'static literal')` — guaranteeing
 stable local codes disjoint from `radoxv/base` (`1000..8999`) and
 `radoxv/memory` (`10000..10599`), canonical `errors.category_of(err)`
@@ -187,8 +193,9 @@ classification, and 0 heap string leaks under `-gc none`:
 | `kernels.decimal` | `20700..20799` |
 | `kernels.numeric` | `20800..20899` |
 | `kernels.stats` | `20900..20999` |
+| `kernels.edit` | `21000..21099` |
 
 ## 4. Module Specifications
-- [kernels](modules/kernels.md) · [cpu](modules/cpu.md) · [bits](modules/bits.md) · [bytes](modules/bytes.md) · [arith](modules/arith.md)
+- [kernels](modules/kernels.md) · [cpu](modules/cpu.md) · [bits](modules/bits.md) · [bytes](modules/bytes.md) · [edit](modules/edit.md) · [arith](modules/arith.md)
 - [random](modules/random.md) · [units](modules/units.md) · [decimal](modules/decimal.md) · [numeric](modules/numeric.md) · [stats](modules/stats.md)
 - [Ownership & Lifetime](ownership-lifetime.md) · [Mathematical Laws](laws.md) · [API Design Guidelines](api-design.md)

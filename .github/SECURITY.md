@@ -19,7 +19,7 @@ a minimal reproduction, and the impact and conditions needed to trigger it.
 
 ## Security Model and Verification
 
-- **Minimal acyclic dependencies.** All 10 modules depend exclusively on
+- **Minimal acyclic dependencies.** All 11 modules depend exclusively on
   `radoxv/base`, `radoxv/memory`, pinned V `vlib` (`.v-version`), and platform
   C ABI, enforced by `python3 tools/check_imports.py`.
 - **Non-cryptographic PRNG boundary.** `kernels.random` provides reproducible
