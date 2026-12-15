@@ -5,12 +5,12 @@ module edit
 
 import base.errors
 
-// Local stable error codes for module kernels.edit (21000..21099).
-pub const err_invalid_limit = 21001
-pub const err_scratch_too_small = 21002
-pub const err_pattern_too_long = 21003
-pub const err_uninitialized = 21004
-pub const err_overflow = 21005
+// Local stable error codes for module kernels.edit (20950..20999).
+pub const err_invalid_limit = 20951
+pub const err_scratch_too_small = 20952
+pub const err_pattern_too_long = 20953
+pub const err_uninitialized = 20954
+pub const err_overflow = 20955
 
 // WithinOutcome represents the domain result of a threshold-bounded edit distance check.
 // Exceeding max_dist is an ordinary outcome (within == false, distance == 0), not an error.

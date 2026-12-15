@@ -174,7 +174,7 @@ co-import `import bytes as vbytes` and `import kernels.bytes as kbytes` cleanly
 - `kernels.bytes` and `kernels` reuse `memory.AliasPolicy`, `memory.View[T]`,
   and `memory.MutView[T]` from `radoxv/memory` without duplicating view types.
 
-### E. Stable Disjoint Error Code Ranges (`20000..21099`)
+### E. Stable Disjoint Error Code Ranges (`20000..20999`)
 Every error across all 11 modules is constructed with
 `base.errors.new_literal(local_code, category, 'static literal')` — guaranteeing
 stable local codes disjoint from `radoxv/base` (`1000..8999`) and
@@ -192,8 +192,8 @@ classification, and 0 heap string leaks under `-gc none`:
 | `kernels.units` | `20600..20699` |
 | `kernels.decimal` | `20700..20799` |
 | `kernels.numeric` | `20800..20899` |
-| `kernels.stats` | `20900..20999` |
-| `kernels.edit` | `21000..21099` |
+| `kernels.stats` | `20900..20949` |
+| `kernels.edit` | `20950..20999` |
 
 ## 4. Module Specifications
 - [kernels](modules/kernels.md) · [cpu](modules/cpu.md) · [bits](modules/bits.md) · [bytes](modules/bytes.md) · [edit](modules/edit.md) · [arith](modules/arith.md)

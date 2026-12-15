@@ -9,15 +9,15 @@ All operations perform **0 heap allocations on the success path** under both
 default GC and `-gc none` (verified leak-free by `make lsan`). Caller-supplied
 scratch slices (`mut scratch []int`) are left completely unchanged on error.
 
-## Error Codes (`21000..21099`)
+## Error Codes (`20950..20999`)
 
 | Constant | Code | Category | Meaning |
 | --- | --- | --- | --- |
-| `err_invalid_limit` | `21001` | `.invalid_input` | Negative length or negative `max_dist` |
-| `err_scratch_too_small` | `21002` | `.invalid_input` | Caller `scratch` slice is shorter than required for the trimmed DP width |
-| `err_pattern_too_long` | `21003` | `.invalid_input` | Myers 64-bit pattern length exceeds `myers_max_pattern_len` (64) |
-| `err_uninitialized` | `21004` | `.invalid_input` | Zero-value `MyersPatternU8{}` or `MyersPatternU32{}` queried without compilation |
-| `err_overflow` | `21005` | `.invalid_input` | Scratch or band-width arithmetic overflow |
+| `err_invalid_limit` | `20951` | `.invalid_input` | Negative length or negative `max_dist` |
+| `err_scratch_too_small` | `20952` | `.invalid_input` | Caller `scratch` slice is shorter than required for the trimmed DP width |
+| `err_pattern_too_long` | `20953` | `.invalid_input` | Myers 64-bit pattern length exceeds `myers_max_pattern_len` (64) |
+| `err_uninitialized` | `20954` | `.invalid_input` | Zero-value `MyersPatternU8{}` or `MyersPatternU32{}` queried without compilation |
+| `err_overflow` | `20955` | `.invalid_input` | Scratch or band-width arithmetic overflow |
 
 ## Public Types & Constants
 

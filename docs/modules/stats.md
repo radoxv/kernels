@@ -11,7 +11,7 @@ least-squares regression with explicit rank diagnostics. Heap-owning types
 (`Histogram`, `QuantileSketch`, `OlsFit`) have explicit single ownership and
 idempotent `destroy()` under `-gc none`.
 
-## Error Codes (`20900..20999`)
+## Error Codes (`20900..20949`)
 
 | Constant | Code | Category | Meaning |
 | --- | --- | --- | --- |

@@ -4,6 +4,11 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+## 0.3.1
+
+- `kernels.edit`: Relocated local stable error codes (`err_invalid_limit`, `err_scratch_too_small`, `err_pattern_too_long`, `err_uninitialized`, `err_overflow`) from `21001..21005` into `20951..20955` so all 11 modules stay strictly within `kernels`'s registered `20000..20999` error-code block without overlapping `collections`.
+- Release workflow: Enabled `attach_drift_evidence: true` on `v-library-release.yml@v1.0.5`.
+
 ## 0.3.0
 
 - `kernels.bytes`: Added pure-V zero-allocation FIPS 180-4 SHA-256 (`sha256` and streaming `Sha256Hasher` with `new_sha256`, `update`, `finalize`, and `reset`), verified against official NIST FIPS 180-4 vectors and `-gc none` ASan/LSan/UBSan (`vlang/v#33697`).
