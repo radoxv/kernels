@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: radoxv/.github/.github/workflows/v-library-ci.yml@a8a45ac9df90b393952265f4d144ab356530e0d4 # v1.0.5
+    uses: radoxv/.github/.github/workflows/v-library-ci.yml@4fbeb81f79b3c6e5c6227416cc13dafcedaaaef2 # v1.0.6
     with:
       v_deps: 'radoxv/base@v0.2.4:base,radoxv/memory@v0.2.0:memory'
       run_ext_probe: true
@@ -34,17 +34,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: vlang/setup-v@663cc08827d1fc0532ee755b4dedbb183c11d06a
+      - uses: radoxv/.github/actions/setup-v@4fbeb81f79b3c6e5c6227416cc13dafcedaaaef2 # v1.0.6
         with:
           version-file: .v-version
-      - name: Verify reported V version
-        shell: bash
-        run: |
-          expected=$(cat .v-version)
-          v version | grep -F "V ${expected}"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: "3.12"
       - name: Install pinned V dependencies into ~/.vmodules
         shell: bash
         run: |
