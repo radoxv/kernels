@@ -514,3 +514,301 @@ fn test_phase4_overflow_scale_and_leak_regressions() ! {
 	})!
 	assert f_small_lin.rank == 2
 }
+
+fn test_ddsketch_policies_zero_region_collapse_merge_and_lifecycle() ! {
+	// Zero value fails closed.
+	uninit := DDSketch{}
+	assert !uninit.is_valid()
+	if _ := uninit.quantile(0.5) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+
+	// Unset policies rejected.
+	if mut d_bad := new_ddsketch(DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        1e-9
+		max_bins:          128
+		collapse_policy:   .unset
+		non_finite_policy: .reject
+	})
+	{
+		d_bad.destroy()
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_policy
+		errors.destroy_error(err)
+	}
+	if mut d_bad2 := new_ddsketch(DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        1e-9
+		max_bins:          128
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .unset
+	})
+	{
+		d_bad2.destroy()
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_policy
+		errors.destroy_error(err)
+	}
+
+	// Invalid config rejected.
+	if mut d_bad3 := new_ddsketch(DDSketchConfig{
+		alpha:             1.0
+		gamma_zero:        1e-9
+		max_bins:          128
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})
+	{
+		d_bad3.destroy()
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_config
+		errors.destroy_error(err)
+	}
+	if mut d_bad4 := new_ddsketch(DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        -1.0
+		max_bins:          128
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})
+	{
+		d_bad4.destroy()
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_config
+		errors.destroy_error(err)
+	}
+	if mut d_bad5 := new_ddsketch(DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        1e-9
+		max_bins:          1
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})
+	{
+		d_bad5.destroy()
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_config
+		errors.destroy_error(err)
+	}
+	// gamma_zero == 0.0 (below normal relative-error threshold) fails closed.
+	if mut d_bad6 := new_ddsketch(DDSketchConfig{
+		alpha:             0.6
+		gamma_zero:        0.0
+		max_bins:          64
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})
+	{
+		d_bad6.destroy()
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_config
+		errors.destroy_error(err)
+	}
+
+	// NonFinitePolicy.reject atomic vs NonFinitePolicy.ignore skip.
+	cfg_rej := DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        1e-6
+		max_bins:          256
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	}
+	mut d := new_ddsketch(cfg_rej)!
+	defer {
+		d.destroy()
+	}
+	assert d.is_valid()
+	assert d.alpha() == 0.01
+	assert d.gamma_zero() == 1e-6
+	assert d.max_bins() == 256
+	if _ := d.quantile(0.5) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_empty_input
+		errors.destroy_error(err)
+	}
+	d.add(10.0)!
+	if _ := d.add(math.nan()) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_nan_or_inf
+		errors.destroy_error(err)
+	}
+	if _ := d.add(math.inf(1)) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_nan_or_inf
+		errors.destroy_error(err)
+	}
+	assert d.count() == 1
+
+	mut d_ign := new_ddsketch(DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        1e-6
+		max_bins:          256
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .ignore
+	})!
+	defer {
+		d_ign.destroy()
+	}
+	d_ign.add(math.nan())!
+	d_ign.add(math.inf(-1))!
+	assert d_ign.count() == 0
+	d_ign.add(5.0e-7)! // inside zero region |x| <= 1e-6
+	assert d_ign.count() == 1
+	assert d_ign.quantile(0.0)! == 0.0
+	assert d_ign.quantile(0.5)! == 0.0
+	assert d_ign.quantile(1.0)! == 0.0
+
+	// Policy mismatch on merge leaves dst untouched.
+	if _ := d.merge(&d_ign) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_policy_mismatch
+		errors.destroy_error(err)
+	}
+	assert d.count() == 1
+
+	// Collapse visibility: .collapse_lowest preserves high tail, marks lowest collapsed.
+	mut dc := new_ddsketch(DDSketchConfig{
+		alpha:             0.05
+		gamma_zero:        1e-9
+		max_bins:          8
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})!
+	defer {
+		dc.destroy()
+	}
+	dc.add(1.0)!
+	dc.add(10.0)!
+	dc.add(1000.0)!
+	dc.add(1.0e9)!
+	assert dc.collapsed_bins() > 0
+	dc_lo := dc.quantile_estimate(0.25)!
+	dc_hi := dc.quantile_estimate(1.0)!
+	assert dc_lo.in_collapsed_region
+	assert !dc_hi.in_collapsed_region
+	assert math.abs(dc_hi.value - 1.0e9) / 1.0e9 <= 0.05 + 1e-9
+
+	// Collapse visibility: .collapse_highest preserves low end, marks highest collapsed.
+	mut dh := new_ddsketch(DDSketchConfig{
+		alpha:             0.05
+		gamma_zero:        1e-9
+		max_bins:          8
+		collapse_policy:   .collapse_highest
+		non_finite_policy: .reject
+	})!
+	defer {
+		dh.destroy()
+	}
+	dh.add(1.0)!
+	dh.add(1.0e9)!
+	assert dh.collapsed_bins() > 0
+	dh_lo := dh.quantile_estimate(0.5)!
+	dh_hi := dh.quantile_estimate(1.0)!
+	assert !dh_lo.in_collapsed_region
+	assert dh_hi.in_collapsed_region
+	assert math.abs(dh_lo.value - 1.0) / 1.0 <= 0.05 + 1e-9
+
+	// Invalid quantile q rejected.
+	if _ := dc.quantile(1.1) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_out_of_range
+		errors.destroy_error(err)
+	}
+	if _ := dc.quantile(math.nan()) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_out_of_range
+		errors.destroy_error(err)
+	}
+
+	// Idempotent destroy under -gc none.
+	dc.destroy()
+	dc.destroy()
+	assert !dc.is_valid()
+
+	// Exact 64-bit quantile rank above 2^53 (Adv M1):
+	// 2^52 of 1.0 + (2^52 + 1) of 100.0 => total = 2^53 + 1; q = 0.5 => exact rank 2^52 + 1 => ~100.0!
+	cfg_big := DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        1e-9
+		max_bins:          512
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	}
+	mut d_one := new_ddsketch(cfg_big)!
+	mut d_hundred := new_ddsketch(cfg_big)!
+	defer {
+		d_one.destroy()
+		d_hundred.destroy()
+	}
+	d_one.add(1.0)!
+	d_hundred.add(100.0)!
+	for _ in 0 .. 52 {
+		d_one.merge(&d_one)!
+		d_hundred.merge(&d_hundred)!
+	}
+	d_hundred.add(100.0)!
+	d_one.merge(&d_hundred)!
+	assert d_one.count() == (u64(1) << 53) + u64(1)
+	est_med := d_one.quantile(0.5)!
+	assert math.abs(est_med - 100.0) / 100.0 <= 0.01 + 1e-9
+
+	// Normal boundary & mixed-sign subnormals with ddsketch_min_gamma_zero (Adv B1).
+	min_gz60 := ddsketch_min_gamma_zero(0.6)!
+	mut d_sub := new_ddsketch(DDSketchConfig{
+		alpha:             0.6
+		gamma_zero:        min_gz60
+		max_bins:          128
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})!
+	defer {
+		d_sub.destroy()
+	}
+	d_sub.add(-5e-324)!
+	d_sub.add(0.0)!
+	d_sub.add(5e-324)!
+	assert d_sub.quantile(0.25)! == 0.0
+	assert d_sub.quantile(0.5)! == 0.0
+	assert d_sub.quantile(0.99)! == 0.0
+	just_above := min_gz60 * 1.05
+	d_sub.add(-just_above)!
+	d_sub.add(just_above)!
+	lo_est := d_sub.quantile_estimate(0.1)!
+	hi_est := d_sub.quantile_estimate(1.0)!
+	assert !lo_est.in_collapsed_region && !hi_est.in_collapsed_region
+	assert math.abs(lo_est.value + just_above) / just_above <= 0.6 + 1e-9
+	assert math.abs(hi_est.value - just_above) / just_above <= 0.6 + 1e-9
+
+	// Saturating collapsed_bins() never wraps after reaching max_u64 (Adv N1).
+	mut d_sat := new_ddsketch(DDSketchConfig{
+		alpha:             0.05
+		gamma_zero:        1e-9
+		max_bins:          4
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})!
+	defer {
+		d_sat.destroy()
+	}
+	d_sat.add(1.0)!
+	d_sat.add(1e9)!
+	d_sat.pos.collapsed_bin_count = max_u64
+	d_sat.add(1e18)!
+	assert d_sat.collapsed_bins() == max_u64
+}

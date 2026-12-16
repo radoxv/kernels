@@ -233,3 +233,186 @@ fn test_law_seeded_differential_u8_and_u32_across_word_boundaries() ! {
 		}
 	}
 }
+
+fn verify_edit_script_replay(a []u8, b []u8, ops []EditOp, res EditScriptResult, exp_dist int) ! {
+	assert res.distance == exp_dist
+	assert res.op_count <= a.len + b.len
+	mut rebuilt := []u8{cap: b.len + 1}
+	defer {
+		unsafe { rebuilt.free() }
+	}
+	mut ai := 0
+	mut bi := 0
+	mut cost := 0
+	for k := 0; k < res.op_count; k++ {
+		op := ops[k]
+		match op.kind {
+			.equal {
+				assert op.a_idx == ai && op.b_idx == bi
+				assert a[ai] == b[bi]
+				rebuilt << a[ai]
+				ai++
+				bi++
+			}
+			.substitute {
+				assert op.a_idx == ai && op.b_idx == bi
+				rebuilt << b[bi]
+				ai++
+				bi++
+				cost++
+			}
+			.insert {
+				assert op.a_idx == ai && op.b_idx == bi
+				rebuilt << b[bi]
+				bi++
+				cost++
+			}
+			.delete {
+				assert op.a_idx == ai && op.b_idx == bi
+				ai++
+				cost++
+			}
+		}
+	}
+	assert ai == a.len && bi == b.len
+	assert cost == exp_dist
+	assert rebuilt.len == b.len
+	for i := 0; i < b.len; i++ {
+		assert rebuilt[i] == b[i]
+	}
+}
+
+fn test_law_exhaustive_ternary_small_k_oracle() ! {
+	// Exhaustive {a, b, c} up to length 5 (364 strings -> 132,496 pairs) for k = 0..3.
+	mut strs := [][]u8{cap: 364}
+	strs << []u8{}
+	mut start := 0
+	for _ in 0 .. 5 {
+		end := strs.len
+		for idx := start; idx < end; idx++ {
+			base := strs[idx]
+			for ch in [u8(`a`), `b`, `c`]! {
+				mut nxt := []u8{len: base.len + 1}
+				for t := 0; t < base.len; t++ {
+					nxt[t] = base[t]
+				}
+				nxt[base.len] = ch
+				strs << nxt
+			}
+		}
+		start = end
+	}
+	mut scratch := []int{len: 16}
+	defer {
+		for s in strs {
+			unsafe { s.free() }
+		}
+		strs.clear()
+		unsafe {
+			strs.free()
+			scratch.free()
+		}
+	}
+	for i := 0; i < strs.len; i++ {
+		for j := 0; j < strs.len; j++ {
+			exp := oracle_levenshtein_u8(strs[i], strs[j])
+			for k in [0, 1, 2, 3]! {
+				got := within_u8_into(mut scratch, strs[i], strs[j], k)!
+				want_in := exp <= k
+				want_d := if want_in { exp } else { 0 }
+				assert got.within == want_in && got.distance == want_d
+			}
+		}
+	}
+}
+
+fn test_law_block_myers_wfa_hirschberg_differential_boundaries() ! {
+	lens := [0, 1, 63, 64, 65, 127, 128, 129, 191, 192, 193, 256, 512]!
+	mut bm_s := []u64{len: block_myers_scratch_len(512, 512)!}
+	mut wf_s := []int{len: wfa_distance_scratch_len(512, 512)!}
+	mut hs := []int{len: hirschberg_scratch_len(512, 512)!}
+	mut ho := []EditOp{len: hirschberg_output_len(512, 512)!}
+	mut ho2 := []EditOp{len: hirschberg_output_len(512, 512)!}
+	defer {
+		unsafe {
+			bm_s.free()
+			wf_s.free()
+			hs.free()
+			ho.free()
+			ho2.free()
+		}
+	}
+
+	mut rng := u64(0x20260400beefcafe)
+	mut a_buf := []u8{len: 512}
+	mut b_buf := []u8{len: 512}
+	defer {
+		unsafe {
+			a_buf.free()
+			b_buf.free()
+		}
+	}
+	for la in lens {
+		for lb_off in [-65, -2, 0, 1, 64]! {
+			lb := la + lb_off
+			if lb < 0 || lb > 512 {
+				continue
+			}
+			for i := 0; i < la; i++ {
+				rng = next_lcg(rng)
+				a_buf[i] = u8(`a` + int((rng >> 32) % 4))
+			}
+			// Half low-divergence (mutations of a), half independent random.
+			if (la + lb) % 2 == 0 && la > 0 && lb > 0 {
+				min_ab := if la < lb { la } else { lb }
+				for i := 0; i < min_ab; i++ {
+					b_buf[i] = a_buf[i]
+				}
+				for i := min_ab; i < lb; i++ {
+					rng = next_lcg(rng)
+					b_buf[i] = u8(`a` + int((rng >> 32) % 4))
+				}
+				edits := if min_ab / 16 > 0 { min_ab / 16 } else { 1 }
+				for _ in 0 .. edits {
+					rng = next_lcg(rng)
+					pos := int((rng >> 32) % u64(lb))
+					b_buf[pos] = u8(`a` + ((int(b_buf[pos] - `a`) + 1) % 4))
+				}
+			} else {
+				for i := 0; i < lb; i++ {
+					rng = next_lcg(rng)
+					b_buf[i] = u8(`a` + int((rng >> 32) % 4))
+				}
+			}
+			a := unsafe { a_buf[0..la] }
+			b := unsafe { b_buf[0..lb] }
+
+			exp := oracle_levenshtein_u8(a, b)
+			assert block_myers_distance_u8_into(mut bm_s, a, b)! == exp
+			assert wfa_distance_u8_into(mut wf_s, a, b)! == exp
+
+			// Active-band Block Myers & WFA exact boundary checks at k-1, k, k+1, k+70.
+			ks := [exp - 1, exp, exp + 1, exp + 70]!
+			for k in ks {
+				if k < 0 {
+					continue
+				}
+				want_in := exp <= k
+				want_d := if want_in { exp } else { 0 }
+				wb := block_myers_within_u8_into(mut bm_s, a, b, k)!
+				assert wb.within == want_in && wb.distance == want_d
+				ww := wfa_within_u8_into(mut wf_s, a, b, k)!
+				assert ww.within == want_in && ww.distance == want_d
+			}
+
+			// Hirschberg exact replay + deterministic tie-breaking on repeat call.
+			r1 := hirschberg_script_u8_into(mut ho, mut hs, a, b)!
+			verify_edit_script_replay(a, b, ho, r1, exp)!
+			r2 := hirschberg_script_u8_into(mut ho2, mut hs, a, b)!
+			assert r1.op_count == r2.op_count && r1.distance == r2.distance
+			for k := 0; k < r1.op_count; k++ {
+				assert ho[k] == ho2[k]
+			}
+		}
+	}
+}

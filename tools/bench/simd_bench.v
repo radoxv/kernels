@@ -6,6 +6,8 @@ import kernels.arith
 import kernels.bits
 import kernels.bytes as kbytes
 import kernels.cpu
+import kernels.edit
+import kernels.stats
 import math
 import math.bits as mbits
 import time
@@ -1065,6 +1067,231 @@ fn run_benchmarks() ! {
 			require(math.f64_bits(f64_out_ref[i]) == math.f64_bits(f64_out_simd[i]), 'arith.axpy_into (.approx) mismatch')
 		}
 		print_row('arith.axpy_into (.approx, 8192)', u64(f64_len * 24), iters, median3(r_times[0],
+			r_times[1], r_times[2]), median3(s_times[0], s_times[1], s_times[2]))
+	}
+
+	// 16. edit.block_myers_distance_u8_into (512B, 10% div) vs full DP
+	{
+		mut ea := []u8{len: 512}
+		mut eb := []u8{len: 512}
+		mut dp_s := []int{len: edit.distance_scratch_len(512, 512)!}
+		mut bm_s := []u64{len: edit.block_myers_scratch_len(512, 512)!}
+		defer {
+			unsafe {
+				ea.free()
+				eb.free()
+				dp_s.free()
+				bm_s.free()
+			}
+		}
+		for i := 0; i < 512; i++ {
+			ea[i] = u8(`a` + ((i * 7 + 3) % 26))
+			eb[i] = if i % 10 == 0 { u8(`A` + (i % 26)) } else { ea[i] }
+		}
+		iters := 64
+		mut r_times := [3]i64{}
+		mut s_times := [3]i64{}
+		mut r_d := 0
+		mut s_d := 0
+		for r in 0 .. 3 {
+			t0 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				r_d = edit.distance_u8_into(mut dp_s, ea, eb)!
+				sink += u64(r_d)
+			}
+			r_times[r] = t0.elapsed().nanoseconds()
+
+			t1 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				s_d = edit.block_myers_distance_u8_into(mut bm_s, ea, eb)!
+				sink += u64(s_d)
+			}
+			s_times[r] = t1.elapsed().nanoseconds()
+		}
+		require(r_d == s_d, 'edit.block_myers_distance_u8_into mismatch')
+		print_row('edit.block_myers (512B, 10%div)', u64(1024), iters, median3(r_times[0],
+			r_times[1], r_times[2]), median3(s_times[0], s_times[1], s_times[2]))
+	}
+
+	// 17. edit.wfa_distance_u8_into (1024B, 1% div) vs full DP
+	{
+		mut ea := []u8{len: 1024}
+		mut eb := []u8{len: 1024}
+		mut dp_s := []int{len: edit.distance_scratch_len(1024, 1024)!}
+		mut wf_s := []int{len: edit.wfa_distance_scratch_len(1024, 1024)!}
+		defer {
+			unsafe {
+				ea.free()
+				eb.free()
+				dp_s.free()
+				wf_s.free()
+			}
+		}
+		for i := 0; i < 1024; i++ {
+			ea[i] = u8(`a` + ((i * 11 + 5) % 26))
+			eb[i] = if i % 100 == 17 { u8(`Z`) } else { ea[i] }
+		}
+		iters := 32
+		mut r_times := [3]i64{}
+		mut s_times := [3]i64{}
+		mut r_d := 0
+		mut s_d := 0
+		for r in 0 .. 3 {
+			t0 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				r_d = edit.distance_u8_into(mut dp_s, ea, eb)!
+				sink += u64(r_d)
+			}
+			r_times[r] = t0.elapsed().nanoseconds()
+
+			t1 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				s_d = edit.wfa_distance_u8_into(mut wf_s, ea, eb)!
+				sink += u64(s_d)
+			}
+			s_times[r] = t1.elapsed().nanoseconds()
+		}
+		require(r_d == s_d, 'edit.wfa_distance_u8_into mismatch')
+		print_row('edit.wfa_distance (1KB, 1%div)', u64(2048), iters, median3(r_times[0],
+			r_times[1], r_times[2]), median3(s_times[0], s_times[1], s_times[2]))
+	}
+
+	// 18 & 19. edit SIMD Batch Myers (64 heterogeneous pairs: shared compiled pattern & independent)
+	{
+		bn := 64
+		mut pat_b := []u8{len: 48}
+		for i := 0; i < 48; i++ {
+			pat_b[i] = u8(`a` + ((i * 5 + 1) % 26))
+		}
+		pat := edit.compile_myers_u8(pat_b)!
+		mut texts := [][]u8{len: bn}
+		mut pats := [][]u8{len: bn}
+		mut total_b := u64(0)
+		for i := 0; i < bn; i++ {
+			tlen := 16 + ((i * 37) % 112)
+			plen := 16 + ((i * 29) % 49)
+			mut tb := []u8{len: tlen}
+			mut pb := []u8{len: plen}
+			for j := 0; j < tlen; j++ {
+				tb[j] = u8(`a` + ((i * 13 + j * 3) % 26))
+			}
+			for j := 0; j < plen; j++ {
+				pb[j] = u8(`a` + ((i * 7 + j * 5) % 26))
+			}
+			texts[i] = tb
+			pats[i] = pb
+			total_b += u64(tlen + plen)
+		}
+		mut out_r := []int{len: bn}
+		mut out_s := []int{len: bn}
+		defer {
+			for i := 0; i < bn; i++ {
+				unsafe {
+					texts[i].free()
+					pats[i].free()
+				}
+			}
+			texts.clear()
+			pats.clear()
+			unsafe {
+				pat_b.free()
+				texts.free()
+				pats.free()
+				out_r.free()
+				out_s.free()
+			}
+		}
+		iters := 256
+		mut r_times := [3]i64{}
+		mut s_times := [3]i64{}
+		for r in 0 .. 3 {
+			t0 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				for i := 0; i < bn; i++ {
+					out_r[i] = pat.distance(texts[i])!
+				}
+				sink += u64(out_r[0] + out_r[bn - 1])
+			}
+			r_times[r] = t0.elapsed().nanoseconds()
+
+			t1 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				pat.distance_batch_into(mut out_s, texts)!
+				sink += u64(out_s[0] + out_s[bn - 1])
+			}
+			s_times[r] = t1.elapsed().nanoseconds()
+		}
+		for i := 0; i < bn; i++ {
+			require(out_r[i] == out_s[i], 'edit.myers_batch_shared mismatch')
+		}
+		print_row('edit.myers_batch_shared (64x)', total_b, iters, median3(r_times[0],
+			r_times[1], r_times[2]), median3(s_times[0], s_times[1], s_times[2]))
+
+		for r in 0 .. 3 {
+			t0 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				for i := 0; i < bn; i++ {
+					out_r[i] = edit.myers_distance_u8(pats[i], texts[i])!
+				}
+				sink += u64(out_r[0] + out_r[bn - 1])
+			}
+			r_times[r] = t0.elapsed().nanoseconds()
+
+			t1 := time.new_stopwatch()
+			for _ in 0 .. iters {
+				edit.myers_distance_u8_batch_into(mut out_s, pats, texts)!
+				sink += u64(out_s[0] + out_s[bn - 1])
+			}
+			s_times[r] = t1.elapsed().nanoseconds()
+		}
+		for i := 0; i < bn; i++ {
+			require(out_r[i] == out_s[i], 'edit.myers_batch_indep mismatch')
+		}
+		print_row('edit.myers_batch_indep (64x)', total_b, iters, median3(r_times[0],
+			r_times[1], r_times[2]), median3(s_times[0], s_times[1], s_times[2]))
+	}
+
+	// 20. stats.DDSketch vs stats.QuantileSketch (KLL) on heavy-tailed latency (20k samples)
+	{
+		n_lat := 20_000
+		mut lat := []f64{len: n_lat}
+		defer {
+			unsafe { lat.free() }
+		}
+		mut st := u64(0x18181818deadbeef)
+		for i := 0; i < n_lat; i++ {
+			st = st * u64(6364136223846793005) + u64(1442695040888963407)
+			u := f64(st >> 11) * (1.0 / f64(u64(1) << 53))
+			lat[i] = 0.1 * math.pow(1.0 / (1.0 - u * 0.9999), 1.25)
+		}
+		mut r_times := [3]i64{}
+		mut s_times := [3]i64{}
+		for r in 0 .. 3 {
+			mut kll := stats.new_quantile_sketch(stats.QuantileConfig{ k: 256, seed: 7 })!
+			t0 := time.new_stopwatch()
+			for x in lat {
+				kll.observe(x)!
+			}
+			r_times[r] = t0.elapsed().nanoseconds()
+			sink ^= math.f64_bits(kll.estimate(0.99)!)
+			kll.destroy()
+
+			mut dd := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             0.01
+				gamma_zero:        1e-9
+				max_bins:          2048
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .reject
+			})!
+			t1 := time.new_stopwatch()
+			for x in lat {
+				dd.add(x)!
+			}
+			s_times[r] = t1.elapsed().nanoseconds()
+			sink ^= math.f64_bits(dd.quantile(0.99)!)
+			dd.destroy()
+		}
+		print_row('stats.ddsketch vs KLL (20k)', u64(n_lat * 8), 1, median3(r_times[0],
 			r_times[1], r_times[2]), median3(s_times[0], s_times[1], s_times[2]))
 	}
 

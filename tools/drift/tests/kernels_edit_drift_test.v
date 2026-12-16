@@ -283,6 +283,344 @@ fn run_kernels_edit_case(mut ctx drift_v.DriftContext, case_id string) ! {
 			int_out = i64(d)
 			bool_out = w.within && w.distance == d
 		}
+		'within_small_k' {
+			mut scratch := []int{len: 16}
+			a1 := 'abc'.bytes()
+			b1 := 'axc'.bytes()
+			a2 := 'ab'.bytes()
+			b2 := 'ba'.bytes()
+			a3 := 'kitten'.bytes()
+			b3 := 'sitting'.bytes()
+			u32_a := [u32(10), 20, 30, 40]
+			u32_b := [u32(10), 99, 30, 88]
+			defer {
+				unsafe {
+					scratch.free()
+					a1.free()
+					b1.free()
+					a2.free()
+					b2.free()
+					a3.free()
+					b3.free()
+					u32_a.free()
+					u32_b.free()
+				}
+			}
+			frame_before = fmt_int_slice_edit(scratch)
+			k1y := edit.within_u8_into(mut scratch, a1, b1, 1)!
+			k1n := edit.within_u8_into(mut scratch, a2, b2, 1)!
+			k2y := edit.within_u8_into(mut scratch, a2, b2, 2)!
+			k2n := edit.within_u8_into(mut scratch, a3, b3, 2)!
+			k3y := edit.within_u8_into(mut scratch, a3, b3, 3)!
+			k3n := edit.within_u8_into(mut scratch, a1, b3, 3)!
+			u32_r := edit.within_u32_into(mut scratch, u32_a, u32_b, 2)!
+			frame_after = fmt_int_slice_edit(scratch)
+			k1y_d := if k1y.within { k1y.distance } else { -1 }
+			k1n_d := if k1n.within { k1n.distance } else { 0 }
+			k2y_d := if k2y.within { k2y.distance } else { -1 }
+			k2n_d := if k2n.within { k2n.distance } else { 0 }
+			k3y_d := if k3y.within { k3y.distance } else { -1 }
+			k3n_d := if k3n.within { k3n.distance } else { 0 }
+			u32_d := if u32_r.within { u32_r.distance } else { -1 }
+			text_out = 'k1y=${k1y_d}|k1n=${k1n_d}|k2y=${k2y_d}|k2n=${k2n_d}|k3y=${k3y_d}|k3n=${k3n_d}|u32=${u32_d}'
+		}
+		'block_myers_boundaries' {
+			check_frame_needed = false
+			lens := [64, 65, 128, 129, 256]!
+			mut bm_s := []u64{len: edit.block_myers_scratch_len(256, 256)!}
+			mut dp_s := []int{len: 260}
+			mut parts := []string{cap: 5}
+			defer {
+				unsafe {
+					bm_s.free()
+					dp_s.free()
+					parts.free()
+				}
+			}
+			mut all_ok := true
+			for m in lens {
+				mut a := []u8{len: m}
+				mut b := []u8{len: m}
+				for i := 0; i < m; i++ {
+					a[i] = u8(`a` + (i % 26))
+					b[i] = a[i]
+				}
+				b[0] = u8(`Z`)
+				mid := if m > 64 { 63 } else { 31 }
+				b[mid] = u8(`Y`)
+				b[m - 1] = u8(`X`)
+				exp := edit.distance_u8_into(mut dp_s, a, b)!
+				got := edit.block_myers_distance_u8_into(mut bm_s, a, b)!
+				w_lo := edit.block_myers_within_u8_into(mut bm_s, a, b, exp - 1)!
+				w_eq := edit.block_myers_within_u8_into(mut bm_s, a, b, exp)!
+				if got != exp || w_lo.within || !w_eq.within || w_eq.distance != exp {
+					all_ok = false
+				}
+				parts << '${m}:${got}'
+				unsafe {
+					a.free()
+					b.free()
+				}
+			}
+			bool_out = all_ok
+			text_out = parts.join('|')
+			observed_writes << 'scratch'
+		}
+		'block_myers_scratch_small' {
+			s_any := ctx.when_any(case_id, 'samples')!
+			s_ints := decode_int_samples_edit(s_any)!
+			mut scratch64 := []u64{len: s_ints.len}
+			for i, v in s_ints {
+				scratch64[i] = u64(v)
+			}
+			a := 'abcd'.bytes()
+			b := 'wxyz'.bytes()
+			defer {
+				unsafe {
+					s_ints.free()
+					scratch64.free()
+					a.free()
+					b.free()
+				}
+			}
+			frame_before = '${scratch64[0]},${scratch64[1]}'
+			if _ := edit.block_myers_distance_u8_into(mut scratch64, a, b) {
+			} else {
+				ok = false
+				err_code = '${errors.code_of(err)}'
+				category = errors.code_name(errors.category_of(err))
+				errors.destroy_error(err)
+			}
+			frame_after = '${scratch64[0]},${scratch64[1]}'
+			text_out = frame_after.clone()
+		}
+		'wfa_low_div' {
+			check_frame_needed = false
+			m := int(ctx.when_int(case_id, 'int_input')!)
+			edits := int(ctx.when_int(case_id, 'int_arg')!)
+			mut a := []u8{len: m}
+			mut b := []u8{len: m}
+			mut wfa_s := []int{len: edit.wfa_distance_scratch_len(m, m)!}
+			mut guard_s := [777, 888]
+			defer {
+				unsafe {
+					a.free()
+					b.free()
+					wfa_s.free()
+					guard_s.free()
+				}
+			}
+			for i := 0; i < m; i++ {
+				a[i] = u8(`a` + (i % 26))
+				b[i] = a[i]
+			}
+			for e := 0; e < edits; e++ {
+				pos := (e * 97 + 11) % m
+				b[pos] = u8(`Z`)
+			}
+			d := edit.wfa_distance_u8_into(mut wfa_s, a, b)!
+			w_no := edit.wfa_within_u8_into(mut wfa_s, a, b, d - 1)!
+			w_yes := edit.wfa_within_u8_into(mut wfa_s, a, b, d)!
+			mut err_atomic := false
+			if _ := edit.wfa_distance_u8_into(mut guard_s, a, b) {
+			} else {
+				err_atomic = errors.code_of(err) == edit.err_scratch_too_small && guard_s[0] == 777
+					&& guard_s[1] == 888
+				errors.destroy_error(err)
+			}
+			int_out = i64(d)
+			bool_out = !w_no.within && w_yes.within && w_yes.distance == d
+			bool_sec = err_atomic
+			observed_writes << 'scratch'
+		}
+		'hirschberg_replay' {
+			check_frame_needed = false
+			a_str := ctx.when_str(case_id, 'text_arg')!
+			b_str := ctx.when_str(case_id, 'text_secondary')!
+			a := a_str.bytes()
+			b := b_str.bytes()
+			mut hs := []int{len: edit.hirschberg_scratch_len(a.len, b.len)!}
+			mut ho := []edit.EditOp{len: edit.hirschberg_output_len(a.len, b.len)!}
+			mut ho2 := []edit.EditOp{len: edit.hirschberg_output_len(a.len, b.len)!}
+			mut dp_s := []int{len: edit.distance_scratch_len(a.len, b.len)!}
+			mut rebuilt := []u8{cap: b.len + 1}
+			defer {
+				unsafe {
+					a.free()
+					b.free()
+					hs.free()
+					ho.free()
+					ho2.free()
+					dp_s.free()
+					rebuilt.free()
+				}
+			}
+			exp := edit.distance_u8_into(mut dp_s, a, b)!
+			r1 := edit.hirschberg_script_u8_into(mut ho, mut hs, a, b)!
+			r2 := edit.hirschberg_script_u8_into(mut ho2, mut hs, a, b)!
+			mut non_eq := 0
+			for oi := 0; oi < r1.op_count; oi++ {
+				eop := ho[oi]
+				match eop.kind {
+					.equal {
+						rebuilt << a[eop.a_idx]
+					}
+					.substitute {
+						rebuilt << b[eop.b_idx]
+						non_eq++
+					}
+					.insert {
+						rebuilt << b[eop.b_idx]
+						non_eq++
+					}
+					.delete {
+						non_eq++
+					}
+				}
+			}
+			mut same_bytes := rebuilt.len == b.len
+			for i := 0; same_bytes && i < b.len; i++ {
+				if rebuilt[i] != b[i] {
+					same_bytes = false
+				}
+			}
+			mut det := r1.op_count == r2.op_count && r1.distance == r2.distance
+			for i := 0; det && i < r1.op_count; i++ {
+				if ho[i] != ho2[i] {
+					det = false
+				}
+			}
+			int_out = i64(r1.distance)
+			bool_out = same_bytes && non_eq == exp && r1.distance == exp
+			bool_sec = det
+			observed_writes << 'scratch'
+		}
+		'hirschberg_output_small' {
+			s_any := ctx.when_any(case_id, 'samples')!
+			mut guard_s := decode_int_samples_edit(s_any)!
+			mut guard_op := [edit.EditOp{
+				kind:  .delete
+				a_idx: 9
+				b_idx: 8
+			}]
+			a := 'ab'.bytes()
+			b := 'cd'.bytes()
+			defer {
+				unsafe {
+					guard_s.free()
+					guard_op.free()
+					a.free()
+					b.free()
+				}
+			}
+			frame_before = fmt_int_slice_edit(guard_s)
+			if _ := edit.hirschberg_script_u8_into(mut guard_op, mut guard_s, a, b) {
+			} else {
+				ok = false
+				err_code = '${errors.code_of(err)}'
+				category = errors.code_name(errors.category_of(err))
+				errors.destroy_error(err)
+			}
+			frame_after = fmt_int_slice_edit(guard_s)
+			k_name := if guard_op[0].kind == .delete { 'delete' } else { 'other' }
+			text_out = '${frame_after}|op=${k_name}:${guard_op[0].a_idx}:${guard_op[0].b_idx}'
+		}
+		'myers_simd_batch' {
+			p_b := 'abcdefghijklmnop'.bytes()
+			pat := edit.compile_myers_u8(p_b)!
+			mut texts := [][]u8{len: 9}
+			mut pats := [][]u8{len: 9}
+			for i := 0; i < 9; i++ {
+				tlen := if i == 0 { 0 } else { 5 + i * 7 }
+				mut tb := []u8{len: tlen}
+				for j := 0; j < tlen; j++ {
+					tb[j] = u8(`a` + ((i + j) % 20))
+				}
+				texts[i] = tb
+				plen := if i == 0 { 0 } else { 4 + i * 5 }
+				mut pb := []u8{len: plen}
+				for j := 0; j < plen; j++ {
+					pb[j] = u8(`a` + ((i * 2 + j) % 20))
+				}
+				pats[i] = pb
+			}
+			mut out_d := []int{len: 9}
+			mut out_w := []edit.WithinOutcome{len: 9}
+			mut out_pd := []int{len: 9}
+			mut out_pw := []edit.WithinOutcome{len: 9}
+			mut small_out := [555]
+			mut pats_short := [][]u8{len: 1}
+			pats_short[0] = p_b
+			p65 := []u8{len: 65, init: u8(`z`)}
+			mut pats_long := [][]u8{len: 9}
+			for i := 0; i < 9; i++ {
+				pats_long[i] = if i == 4 { p65 } else { pats[i] }
+			}
+			defer {
+				for i := 0; i < 9; i++ {
+					unsafe {
+						texts[i].free()
+						pats[i].free()
+					}
+				}
+				unsafe {
+					p_b.free()
+					texts.free()
+					pats.free()
+					out_d.free()
+					out_w.free()
+					out_pd.free()
+					out_pw.free()
+					small_out.free()
+					pats_short.free()
+					p65.free()
+					pats_long.free()
+				}
+			}
+			pat.distance_batch_into(mut out_d, texts)!
+			pat.within_batch_into(mut out_w, texts, 12)!
+			edit.myers_distance_u8_batch_into(mut out_pd, pats, texts)!
+			edit.myers_within_u8_batch_into(mut out_pw, pats, texts, 12)!
+			mut shared_ok := true
+			mut indep_ok := true
+			for i := 0; i < 9; i++ {
+				if out_d[i] != pat.distance(texts[i])! || out_w[i] != pat.within(texts[i], 12)! {
+					shared_ok = false
+				}
+				if out_pd[i] != edit.myers_distance_u8(pats[i], texts[i])!
+					|| out_pw[i] != edit.myers_within_u8(pats[i], texts[i], 12)! {
+					indep_ok = false
+				}
+			}
+			mut c_out := 0
+			if _ := pat.distance_batch_into(mut small_out, texts) {
+			} else {
+				c_out = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut c_len := 0
+			if _ := edit.myers_distance_u8_batch_into(mut out_pd, pats_short, texts) {
+			} else {
+				c_len = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut c_long := 0
+			if _ := edit.myers_distance_u8_batch_into(mut out_pd, pats_long, texts) {
+			} else {
+				c_long = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut c_uninit := 0
+			uninit_p := edit.MyersPatternU8{}
+			if _ := uninit_p.distance_batch_into(mut out_d, texts) {
+			} else {
+				c_uninit = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			bool_out = shared_ok && small_out[0] == 555
+			bool_sec = indep_ok
+			text_out = 'out=${c_out}|len=${c_len}|long=${c_long}|uninit=${c_uninit}'
+		}
 		else {
 			return error('unsupported operation: ${op}')
 		}
@@ -342,6 +680,13 @@ fn test_kernels_edit_contract() ! {
 		'myers-u8-compiled-reuse-without-trim-corruption',
 		'myers-u8-uninitialized-rejected',
 		'myers-u32-symbols-exact',
+		'within-u8-small-k-specialized-exact',
+		'block-myers-word-boundaries-exact',
+		'block-myers-scratch-too-small-atomic',
+		'wfa-distance-and-within-exact',
+		'hirschberg-optimal-script-replay-exact',
+		'hirschberg-output-too-small-atomic',
+		'myers-simd-batch-parity-and-errors-atomic',
 	]
 	outcome := drift_v.run_drift_case(drift_v.RunOptions{
 		contract: 'kernels-edit'

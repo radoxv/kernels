@@ -88,13 +88,13 @@ leak-free under `-gc none` with `make lsan`).
 | [CPU](docs/modules/cpu.md) | `import kernels.cpu` | ISA and OS XCR0/HWCAP detection, logical/physical topology, cache line probing, kernel dispatch |
 | [Bits](docs/modules/bits.md) | `import kernels.bits` | Bulk popcount, portable PEXT/PDEP (`extract`/`deposit`), Castagnoli `crc32c`, sparse CTZ `decode_set_bits_into`, bulk bitwise ops |
 | [Bytes](docs/modules/bytes.md) | `import kernels.bytes` | Lane-exact `equal_mask_*`/`equal_bytes`, SWAR/SIMD `find`/`find_any`, Two-Way `find_subslice`, SIMD RFC 3629 `validate_utf8`, FIPS 180-4 `sha256`, `xor_into` |
-| [Edit](docs/modules/edit.md) | `import kernels.edit` | Zero-alloc Levenshtein (`distance_*_into`, Ukkonen banded `within_*_into` / `WithinOutcome`) and Myers 64-bit bit-vector search over `[]u8` and `[]u32` |
+| [Edit](docs/modules/edit.md) | `import kernels.edit` | Zero-alloc Levenshtein (`distance_*_into`, small-`k`/Ukkonen `within_*_into`), Myers64 + AVX2/SSE2 batch SIMD, multi-word Block Myers, exact WFA, linear-space Hirschberg edit script |
 | [Arith](docs/modules/arith.md) | `import kernels.arith` | `axpy_into`/`fma_slice_into`, Granlund-Montgomery `FastDivider32`/`FastDivider64`, `reciprocal_into`, `prefix_sum_*_into` |
 | [Random](docs/modules/random.md) | `import kernels.random` | Non-cryptographic simulation PRNG (`pcg32_v1`, `xoshiro256ss_v1`), `split()`, unbiased sampling, distributions, `shuffle` |
 | [Units](docs/modules/units.md) | `import kernels.units` | SI/IEC `Quantity` conversions, binary/decimal `Bytes` (`MiB`/`MB`), checked `time.Duration` math, `Rate` |
 | [Decimal](docs/modules/decimal.md) | `import kernels.decimal` | Base-10 `Decimal` (128-bit intermediate math), `RoundingMode`, `DecimalContext`, ISO-4217 `Currency` & `Money` |
 | [Numeric](docs/modules/numeric.md) | `import kernels.numeric` | Neumaier `Accumulator`, compensated/pairwise sums, `Dot2`, scaled `norm_l2`, Welford `variance`, Brent/bisection `root` |
-| [Stats](docs/modules/stats.md) | `import kernels.stats` | Online Chan/Welford `Moments`, `Histogram`, bounded KLL `QuantileSketch`, Householder QR least-squares regression |
+| [Stats](docs/modules/stats.md) | `import kernels.stats` | Online Chan/Welford `Moments`, `Histogram`, bounded KLL `QuantileSketch`, relative-error `DDSketch`, Householder QR least-squares regression |
 
 ## Documentation
 
@@ -106,7 +106,7 @@ leak-free under `-gc none` with `make lsan`).
 
 Pins live in [`.v-version`](.v-version), [`tools/v-commit`](tools/v-commit),
 [`vlint.toml`](vlint.toml), [`tools/drift/cli-version`](tools/drift/cli-version),
-and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (11 contracts / 123
+and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (11 contracts / 134
 cases). Install `base` and `memory` in `~/.vmodules` or as
 sibling checkouts.
 

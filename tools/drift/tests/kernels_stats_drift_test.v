@@ -341,6 +341,202 @@ fn run_stats_case(mut ctx drift_v.DriftContext, case_id string) ! {
 			text_out = 'pol=${c_pol}|uninit=${c_uninit}|empty=${c_empty}|ddof=${c_ddof}|mismatch=${c_mismatch}|edges=${c_edges}|cfg=${c_cfg}|len=${c_len}'
 			has_frame = true
 		}
+		'ddsketch_domain_accuracy' {
+			alpha := when_f64_stats(ctx, case_id, 'float_input')!
+			gz := when_f64_stats(ctx, case_id, 'float_arg')!
+			mut dd := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             alpha
+				gamma_zero:        gz
+				max_bins:          2048
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .reject
+			})!
+			defer {
+				dd.destroy()
+			}
+			vals := [-100.0, -5.0, -5e-7, 0.0, 5e-7, 1.0, 10.0, 1000.0, 100000.0]
+			defer {
+				unsafe { vals.free() }
+			}
+			for v in vals {
+				dd.add(v)!
+			}
+			// Zero region ranks (1-based ranks 3, 4, 5 -> interior probes 2.5/9, 3.5/9, 4.5/9) must return exact 0.0.
+			z_ok := dd.quantile(2.5 / 9.0)! == 0.0 && dd.quantile(3.5 / 9.0)! == 0.0
+				&& dd.quantile(4.5 / 9.0)! == 0.0
+			mut rel_ok := dd.min()! == -100.0 && dd.max()! == 100000.0 && dd.count() == 9
+			for idx, truth in vals {
+				if math.abs(truth) <= gz {
+					continue
+				}
+				q := (f64(idx) + 0.5) / 9.0
+				est := dd.quantile_estimate(q)!
+				rel := math.abs(est.value - truth) / math.abs(truth)
+				if est.in_collapsed_region || rel > alpha + 1e-9 {
+					rel_ok = false
+				}
+			}
+			bool_out = z_ok
+			bool_sec = rel_ok
+			int_out = i64(dd.collapsed_bins())
+			observed_writes = ['state']
+		}
+		'ddsketch_collapse' {
+			mb := int(ctx.when_int(case_id, 'int_input')!)
+			mut dl := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             0.05
+				gamma_zero:        1e-9
+				max_bins:          mb
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .reject
+			})!
+			mut dh := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             0.05
+				gamma_zero:        1e-9
+				max_bins:          mb
+				collapse_policy:   .collapse_highest
+				non_finite_policy: .reject
+			})!
+			defer {
+				dl.destroy()
+				dh.destroy()
+			}
+			dl.add(1.0)!
+			dl.add(10.0)!
+			dl.add(1000.0)!
+			dl.add(1.0e9)!
+			dl_lo := dl.quantile_estimate(0.25)!
+			dl_hi := dl.quantile_estimate(1.0)!
+			bool_out = dl.collapsed_bins() > 0 && dl_lo.in_collapsed_region
+				&& !dl_hi.in_collapsed_region
+				&& math.abs(dl_hi.value - 1.0e9) / 1.0e9 <= 0.05 + 1e-9
+
+			dh.add(1.0)!
+			dh.add(1.0e9)!
+			dh_lo := dh.quantile_estimate(0.5)!
+			dh_hi := dh.quantile_estimate(1.0)!
+			bool_sec = dh.collapsed_bins() > 0 && !dh_lo.in_collapsed_region
+				&& dh_hi.in_collapsed_region && math.abs(dh_lo.value - 1.0) / 1.0 <= 0.05 + 1e-9
+			observed_writes = ['state']
+		}
+		'ddsketch_merge_and_mismatch' {
+			cfg := stats.DDSketchConfig{
+				alpha:             0.01
+				gamma_zero:        1e-9
+				max_bins:          1024
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .reject
+			}
+			mut da := stats.new_ddsketch(cfg)!
+			mut db := stats.new_ddsketch(cfg)!
+			mut d_other := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             0.02
+				gamma_zero:        1e-9
+				max_bins:          1024
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .reject
+			})!
+			defer {
+				da.destroy()
+				db.destroy()
+				d_other.destroy()
+			}
+			da.add(-10.0)!
+			da.add(0.0)!
+			da.add(10.0)!
+			db.add(100.0)!
+			db.add(1000.0)!
+			db.add(10000.0)!
+			mut c_mm := 0
+			if _ := da.merge(&d_other) {
+			} else {
+				c_mm = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			da.merge(&db)!
+			est_hi := da.quantile(1.0)!
+			bool_out = da.min()! == -10.0 && da.max()! == 10000.0
+				&& math.abs(est_hi - 10000.0) / 10000.0 <= 0.01 + 1e-9
+			text_out = 'mismatch=${c_mm}|count=${da.count()}'
+			observed_writes = ['state']
+		}
+		'ddsketch_errors' {
+			mut c_pol := 0
+			if mut d0 := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             0.01
+				gamma_zero:        1e-9
+				max_bins:          64
+				collapse_policy:   .unset
+				non_finite_policy: .reject
+			})
+			{
+				d0.destroy()
+			} else {
+				c_pol = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut c_cfg := 0
+			if mut d1 := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             1.0
+				gamma_zero:        1e-9
+				max_bins:          64
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .reject
+			})
+			{
+				d1.destroy()
+			} else {
+				c_cfg = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut c_uninit := 0
+			u_dd := stats.DDSketch{}
+			if _ := u_dd.quantile(0.5) {
+			} else {
+				c_uninit = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut d_rej := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             0.01
+				gamma_zero:        1e-9
+				max_bins:          64
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .reject
+			})!
+			mut d_ign := stats.new_ddsketch(stats.DDSketchConfig{
+				alpha:             0.01
+				gamma_zero:        1e-9
+				max_bins:          64
+				collapse_policy:   .collapse_lowest
+				non_finite_policy: .ignore
+			})!
+			defer {
+				d_rej.destroy()
+				d_ign.destroy()
+			}
+			mut c_empty := 0
+			if _ := d_rej.quantile(0.5) {
+			} else {
+				c_empty = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut c_nan := 0
+			if _ := d_rej.add(math.nan()) {
+			} else {
+				c_nan = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			mut c_q := 0
+			if _ := d_rej.quantile(1.5) {
+			} else {
+				c_q = errors.code_of(err)
+				errors.destroy_error(err)
+			}
+			d_ign.add(math.nan())!
+			d_ign.add(math.inf(1))!
+			text_out = 'pol=${c_pol}|cfg=${c_cfg}|uninit=${c_uninit}|empty=${c_empty}|q=${c_q}|nan=${c_nan}|ign=${d_ign.count()}'
+			has_frame = true
+		}
 		else {
 			return error('unsupported operation: ${op}')
 		}
@@ -412,6 +608,10 @@ fn test_kernels_stats_contract() ! {
 		'fit-ols-multicolumn-exact-recovery',
 		'fit-ols-pivoted-leading-zero-column-rank-one',
 		'stats-policy-uninit-empty-ddof-edges-cfg-len',
+		'ddsketch-zero-region-and-relative-error-exact',
+		'ddsketch-bounded-collapse-diagnostics',
+		'ddsketch-merge-and-policy-mismatch-atomic',
+		'ddsketch-non-finite-and-config-errors',
 	]
 	outcome := drift_v.run_drift_case(drift_v.RunOptions{
 		contract: 'kernels-stats'

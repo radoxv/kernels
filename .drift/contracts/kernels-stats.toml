@@ -1,6 +1,6 @@
 drift = "0.3"
 id = "kernels-stats"
-intent = "Verify Chan/Welford Moments parallel merge and count overflow, Histogram half-open edges with full-state rejection atomicity and merge, compacted KLL QuantileSketch and merge, and column-pivoted Householder QR fit_linear/fit_ols (including leading zero column and constant y) in module kernels.stats."
+intent = "Verify Chan/Welford Moments parallel merge and count overflow, Histogram half-open edges with full-state rejection atomicity and merge, compacted KLL QuantileSketch and merge, bounded-bin relative-error DDSketch with domain-qualified zero/collapse semantics and merge, and column-pivoted Householder QR fit_linear/fit_ols (including leading zero column and constant y) in module kernels.stats."
 
 [use]
 profile = "kernels-api@1"
@@ -12,7 +12,7 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["stats/stats.v", "stats/stats_test.v", "stats/stats_laws_test.v"]
+code = ["stats/stats.v", "stats/ddsketch.v", "stats/stats_test.v", "stats/stats_laws_test.v"]
 
 [cases.moments-parallel-merge-and-count-overflow]
 at = ["unit"]
@@ -112,6 +112,45 @@ when.operation = "stats_error_codes"
 then.ok = true
 then.error_code = ""
 then.text_output = "pol=20901|uninit=20902|empty=20904|ddof=20905|mismatch=20906|edges=20907|cfg=20909|len=20910"
+
+[cases.ddsketch-zero-region-and-relative-error-exact]
+at = ["unit"]
+writes = ["state"]
+when.operation = "ddsketch_domain_accuracy"
+when.float_input = 0.01
+when.float_arg = 0.000001
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+then.int_output = 0
+
+[cases.ddsketch-bounded-collapse-diagnostics]
+at = ["unit"]
+writes = ["state"]
+when.operation = "ddsketch_collapse"
+when.int_input = 8
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.ddsketch-merge-and-policy-mismatch-atomic]
+at = ["unit"]
+writes = ["state"]
+when.operation = "ddsketch_merge_and_mismatch"
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.text_output = "mismatch=20906|count=6"
+
+[cases.ddsketch-non-finite-and-config-errors]
+at = ["unit"]
+writes = []
+when.operation = "ddsketch_errors"
+then.ok = true
+then.error_code = ""
+then.text_output = "pol=20901|cfg=20909|uninit=20902|empty=20904|q=20908|nan=20903|ign=0"
 
 [approval]
 behavior_ref = "dr2b:d3cdfc078201"

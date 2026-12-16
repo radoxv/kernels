@@ -27,7 +27,7 @@ ALLOWED_RUNTIME_IMPORTS = {
     'kernels.random': {'base.errors', 'math', 'math.bits'},
     'kernels.units': {'base.errors', 'math', 'time'},
     'kernels.decimal': {'base.errors', 'math.bits'},
-    'kernels.edit': {'base.errors'},
+    'kernels.edit': {'kernels.cpu', 'base.errors', 'math.bits'},
     'kernels.bits': {'kernels.cpu', 'memory', 'base.errors', 'math.bits'},
     'kernels.bytes': {'kernels.cpu', 'memory', 'base.errors'},
     'kernels': {'kernels.cpu', 'kernels.bits', 'kernels.bytes', 'memory', 'base.errors', 'math'},
