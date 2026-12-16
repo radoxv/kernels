@@ -22,9 +22,15 @@ cpu/                            # Layer 0: `kernels.cpu` (ISA + OS XCR0/HWCAP pr
 random/                         # Layer 0: `kernels.random` (versioned non-crypto PRNG, stream splitting, unbiased sampling)
 units/                          # Layer 0: `kernels.units` (SI/IEC dimensional Quantity, Bytes, checked time.Duration, Rate)
 decimal/                        # Layer 0: `kernels.decimal` (exact 18-digit scaled Decimal, DecimalContext, Currency, Money)
-edit/                           # Layer 0: `kernels.edit` (affix-trimmed Ukkonen Levenshtein & Myers 64-bit bit-vector on []u8/[]u32)
+edit/                           # Layer 1: `kernels.edit` (Ukkonen + small-k Levenshtein, Myers64 + SIMD batch, Block Myers, WFA, Hirschberg)
   distance.v
+  small.v                       # Tiny-threshold specialization (k <= 3: O(1) k=1, mbleven k=2, stack WFA k=3)
   myers.v
+  blocks.v                      # Multi-word Block Myers (m > 64) with Lipschitz-1 active-band pruning
+  wavefront.v                   # Diamond-pruned exact unit-cost Wavefront Alignment (O(k) scratch + SWAR match extension)
+  trace.v                       # Iterative linear-space Hirschberg optimal EditOp script reconstruction
+  myers_simd.v                  # Runtime-dispatched multi-lane SIMD batch Myers (shared pattern + independent pairs)
+  edit_simd.h                   # Confined x86-64 AVX2 (4x u64) and SSE2 (2x u64) batch Myers kernels (zero TU-wide ISA flags)
 bits/                           # Layer 1: `kernels.bits` (bulk popcount, PEXT/PDEP fallbacks, CRC32C, sparse CTZ decode, bulk bitwise ops)
   bits.v
   bits_simd.h                   # Confined x86-64 SSE4.2 CRC32C, AVX2/POPCNT popcount, and AVX2/SSE2 bulk bitwise kernels
@@ -37,7 +43,9 @@ numeric/                        # Layer 3: `kernels.numeric` (Neumaier Accumulat
 arith/                          # Layer 4: `kernels.arith` (V6 `kernels.math` surface: FMA/AXPY, FastDivider, reciprocal, prefix scan)
   arith.v
   arith_simd.h                  # Confined x86-64 AVX2+FMA (.strict) and unfused AVX2 (.approx) AXPY/FMA-slice kernels
-stats/                          # Layer 4: `kernels.stats` (Chan/Welford Moments, Histogram, deterministic KLL QuantileSketch, QR OLS)
+stats/                          # Layer 4: `kernels.stats` (Chan/Welford Moments, Histogram, KLL QuantileSketch, bounded-bin DDSketch, QR OLS)
+  stats.v
+  ddsketch.v                    # Bounded-bin relative-error DDSketch with domain-qualified zero/collapse provenance
 docs/
   architecture.md               # This document
   api-design.md                 # Design Standard 0.2 conventions and review checklist
@@ -73,11 +81,11 @@ radoxv/kernels:
   Layer 2:  kernels (root)  ──► kernels.cpu, kernels.bits, kernels.bytes, memory, base.errors, (vlib: math)
   Layer 1:  kernels.bits    ──► kernels.cpu, memory, base.errors, (vlib: math.bits)
             kernels.bytes   ──► kernels.cpu, memory, base.errors
+            kernels.edit    ──► kernels.cpu, base.errors, (vlib: math.bits)
   Layer 0:  kernels.cpu     ──► base.errors, (vlib: runtime)
             kernels.random  ──► base.errors, (vlib: math, math.bits)
             kernels.units   ──► base.errors, (vlib: math, time)
             kernels.decimal ──► base.errors, (vlib: math.bits)
-            kernels.edit    ──► base.errors
 
 Allowed external runtime dependencies (pinned in .github/workflows/ci.yml):
   radoxv/memory             ──► radoxv/base
@@ -126,9 +134,9 @@ co-import `import bytes as vbytes` and `import kernels.bytes as kbytes` cleanly
   On GCC/Clang builds it caches the verified ISA bitmask in a single lock-free
   relaxed-atomic `uint64_t` (assuming homogeneous ISA across cores), keeping
   kernel dispatch overhead to a single atomic load while remaining 100% TSan-clean.
-- Hardware SIMD kernels are confined to four per-module headers
-  (`bits/bits_simd.h`, `bytes/bytes_simd.h`, `kernels_f64_simd.h`,
-  `arith/arith_simd.h`), enabled strictly under GCC/Clang on native x86-64
+- Hardware SIMD kernels are confined to five per-module headers
+  (`bits/bits_simd.h`, `bytes/bytes_simd.h`, `edit/edit_simd.h`,
+  `kernels_f64_simd.h`, `arith/arith_simd.h`), enabled strictly under GCC/Clang on native x86-64
   (`!__TINYC__ && !_MSC_VER && !_M_ARM64EC && __x86_64__`) with `noinline`
   per-function `__attribute__((target(...)))` (including explicit compiler
   contraction barriers on unfused AVX2 kernels so two-rounding semantics hold

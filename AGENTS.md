@@ -27,14 +27,14 @@ compiler in `.v-version` and `tools/v-commit`). `kernels.v` is the root module;
 - Never add translation-unit-wide ISA flags (`-mavx2`, `-march=native`) or
   `-ffast-math`. Keep unsafe code and C probing/SIMD confined to
   `cpu/cpu_probe.h`, `bits/bits_simd.h`, `bytes/bytes_simd.h`,
-  `kernels_f64_simd.h`, `arith/arith_simd.h`, and documented byte/view
-  boundaries. Every ISA-targeted helper must be `noinline` with per-function
-  `__attribute__((target(...)))`, gated on verified host features from
-  `cpu.host_dispatch_mask()`, and backed by a bit-exact portable scalar/SWAR
-  fallback.
+  `edit/edit_simd.h`, `kernels_f64_simd.h`, `arith/arith_simd.h`, and
+  documented byte/view boundaries. Every ISA-targeted helper must be `noinline`
+  with per-function `__attribute__((target(...)))`, gated on verified host
+  features from `cpu.host_dispatch_mask()`, and backed by a bit-exact portable
+  scalar/SWAR fallback.
 - Under `-gc none`, destroy heap-owning types (`Histogram`, `QuantileSketch`,
-  `OlsFit`), release `IError` with `errors.destroy_error(err)`, and free
-  owned formatted strings (or use `*_into`). Set
+  `DDSketch`, `OlsFit`), release `IError` with `errors.destroy_error(err)`, and
+  free owned formatted strings (or use `*_into`). Set
   `V_C_ERROR_BUG_REPORT_DISABLED=1` for all V checks.
 - Preserve seeds, negative cases, and independent oracles. Never fabricate or
   replay proof, weaken tests, edit trust roots, or run `drift approve`.

@@ -261,3 +261,181 @@ fn test_myers_u8_and_u32_boundaries_and_reuse() ! {
 		errors.destroy_error(err)
 	}
 }
+
+fn test_block_myers_wfa_and_hirschberg_unit_and_errors_atomic() ! {
+	// Word boundaries: 63, 64, 65, 127, 128, 129, 192, 256.
+	boundaries := [63, 64, 65, 127, 128, 129, 192, 256]!
+	max_bm := block_myers_scratch_len(260, 260)!
+	max_wfa := wfa_distance_scratch_len(260, 260)!
+	max_hs := hirschberg_scratch_len(260, 260)!
+	max_ho := hirschberg_output_len(260, 260)!
+	mut bm_s := []u64{len: max_bm}
+	mut wfa_s := []int{len: max_wfa}
+	mut h_s := []int{len: max_hs}
+	mut h_o := []EditOp{len: max_ho}
+	mut dp_s := []int{len: 265}
+	mut a_buf := []u8{len: 256}
+	mut b_buf := []u8{len: 256}
+	defer {
+		unsafe {
+			bm_s.free()
+			wfa_s.free()
+			h_s.free()
+			h_o.free()
+			dp_s.free()
+			a_buf.free()
+			b_buf.free()
+		}
+	}
+
+	for m in boundaries {
+		for i := 0; i < m; i++ {
+			a_buf[i] = u8(`a` + (i % 26))
+			b_buf[i] = a_buf[i]
+		}
+		// Mutate first, middle/word-boundary, and last byte.
+		b_buf[0] = u8(`Z`)
+		mid := if m > 64 { 63 } else { m / 2 }
+		b_buf[mid] = u8(`Y`)
+		b_buf[m - 1] = u8(`X`)
+		a := unsafe { a_buf[0..m] }
+		b := unsafe { b_buf[0..m] }
+		exp := distance_u8_into(mut dp_s, a, b)!
+		assert exp == 3
+		assert block_myers_distance_u8_into(mut bm_s, a, b)! == exp
+		assert wfa_distance_u8_into(mut wfa_s, a, b)! == exp
+		bm_no := block_myers_within_u8_into(mut bm_s, a, b, 2)!
+		assert !bm_no.within && bm_no.distance == 0
+		bm_yes := block_myers_within_u8_into(mut bm_s, a, b, 3)!
+		assert bm_yes.within && bm_yes.distance == 3
+		wf_no := wfa_within_u8_into(mut wfa_s, a, b, 2)!
+		assert !wf_no.within && wf_no.distance == 0
+		wf_yes := wfa_within_u8_into(mut wfa_s, a, b, 3)!
+		assert wf_yes.within && wf_yes.distance == 3
+		hr := hirschberg_script_u8_into(mut h_o, mut h_s, a, b)!
+		assert hr.distance == 3
+		assert hr.op_count == m
+	}
+
+	// Atomic error handling on Block Myers, WFA, and Hirschberg.
+	mut guard64 := [u64(111), 222]
+	mut guard_i := [777, 888]
+	mut guard_op := [EditOp{
+		kind:  .delete
+		a_idx: 9
+		b_idx: 8
+	}]
+	x := [u8(`a`), `b`, `c`, `d`]
+	y := [u8(`w`), `x`, `y`, `z`]
+	defer {
+		unsafe {
+			guard64.free()
+			guard_i.free()
+			guard_op.free()
+			x.free()
+			y.free()
+		}
+	}
+
+	if _ := block_myers_distance_u8_into(mut guard64, x, y) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_scratch_too_small
+		errors.destroy_error(err)
+	}
+	assert guard64[0] == 111 && guard64[1] == 222
+
+	if _ := block_myers_within_u8_into(mut guard64, x, y, -1) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_limit
+		errors.destroy_error(err)
+	}
+	assert guard64[0] == 111 && guard64[1] == 222
+
+	if _ := wfa_distance_u8_into(mut guard_i, x, y) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_scratch_too_small
+		errors.destroy_error(err)
+	}
+	assert guard_i[0] == 777 && guard_i[1] == 888
+
+	if _ := wfa_within_u8_into(mut guard_i, x, y, -1) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_limit
+		errors.destroy_error(err)
+	}
+	assert guard_i[0] == 777 && guard_i[1] == 888
+
+	// Verify BOTH dst and scratch remain untouched on err_scratch_too_small AND err_output_too_small.
+	for i := 0; i < h_o.len; i++ {
+		h_o[i] = EditOp{
+			kind:  .substitute
+			a_idx: 42
+			b_idx: 43
+		}
+	}
+	if _ := hirschberg_script_u8_into(mut h_o, mut guard_i, x, y) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_scratch_too_small
+		errors.destroy_error(err)
+	}
+	assert guard_i[0] == 777 && guard_i[1] == 888
+	assert h_o[0].kind == .substitute && h_o[0].a_idx == 42 && h_o[0].b_idx == 43
+
+	for i := 0; i < h_s.len; i++ {
+		h_s[i] = 31337
+	}
+	if _ := hirschberg_script_u8_into(mut guard_op, mut h_s, x, y) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_output_too_small
+		errors.destroy_error(err)
+	}
+	assert guard_op[0].kind == .delete && guard_op[0].a_idx == 9 && guard_op[0].b_idx == 8
+	for i := 0; i < h_s.len; i++ {
+		assert h_s[i] == 31337
+	}
+
+	// Overflow guards on sizing helpers (including PEQ byte-size boundary).
+	if _ := block_myers_scratch_len(-1, 10) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_limit
+		errors.destroy_error(err)
+	}
+	peq_byte_overflow_len := (max_int / block_myers_peq_bytes_per_block + 1) * 64
+	if _ := block_myers_scratch_len(peq_byte_overflow_len, peq_byte_overflow_len) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_overflow
+		errors.destroy_error(err)
+	}
+	if _ := block_myers_scratch_len(max_int, max_int) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_overflow
+		errors.destroy_error(err)
+	}
+	if _ := wfa_distance_scratch_len(max_int, max_int) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_overflow
+		errors.destroy_error(err)
+	}
+	if _ := hirschberg_scratch_len(max_int, max_int) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_overflow
+		errors.destroy_error(err)
+	}
+	if _ := hirschberg_output_len(max_int, 1) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_overflow
+		errors.destroy_error(err)
+	}
+}

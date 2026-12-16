@@ -51,14 +51,14 @@ jobs:
         run: |
           make vmod-shim
           VMODULES="${PWD}/.build/vmodules:$(dirname "${PWD}"):${HOME}/.vmodules" \
-            v -cc gcc -cflags '-O3 -march=x86-64-v3' test bits/bits_simd_test.v bytes/bytes_simd_test.v kernels_simd_test.v arith/arith_simd_test.v
+            v -cc gcc -cflags '-O3 -march=x86-64-v3' test bits/bits_simd_test.v bytes/bytes_simd_test.v edit/edit_simd_test.v kernels_simd_test.v arith/arith_simd_test.v
       - name: Run SIMD equivalence tests under Clang -march=x86-64-v3 -ffp-contract=fast
         shell: bash
         run: |
           if command -v clang >/dev/null 2>&1; then
             make vmod-shim
             VMODULES="${PWD}/.build/vmodules:$(dirname "${PWD}"):${HOME}/.vmodules" \
-              v -cc clang -cflags '-O3 -march=x86-64-v3 -ffp-contract=fast' test bits/bits_simd_test.v bytes/bytes_simd_test.v kernels_simd_test.v arith/arith_simd_test.v
+              v -cc clang -cflags '-O3 -march=x86-64-v3 -ffp-contract=fast' test bits/bits_simd_test.v bytes/bytes_simd_test.v edit/edit_simd_test.v kernels_simd_test.v arith/arith_simd_test.v
           fi
       - name: Run external consumer probe under GCC SIMD
         run: make ext-probe-gcc

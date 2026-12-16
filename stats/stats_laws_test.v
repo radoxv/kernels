@@ -143,3 +143,161 @@ fn test_law_ols_error_codes_and_atomicity() ! {
 		errors.destroy_error(err)
 	}
 }
+
+fn test_law_ddsketch_uncollapsed_all_ranks_and_merge_associativity() ! {
+	alpha := 0.01
+	gz := 1e-6
+	cfg := DDSketchConfig{
+		alpha:             alpha
+		gamma_zero:        gz
+		max_bins:          4096
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	}
+	mut single := new_ddsketch(cfg)!
+	mut part_a1 := new_ddsketch(cfg)!
+	mut part_b1 := new_ddsketch(cfg)!
+	mut part_c1 := new_ddsketch(cfg)!
+	mut part_a2 := new_ddsketch(cfg)!
+	mut part_b2 := new_ddsketch(cfg)!
+	mut part_c2 := new_ddsketch(cfg)!
+	defer {
+		single.destroy()
+		part_a1.destroy()
+		part_b1.destroy()
+		part_c1.destroy()
+		part_a2.destroy()
+		part_b2.destroy()
+		part_c2.destroy()
+	}
+
+	n := 600
+	mut rng := random.seeded(random.seed_from_u64(0xdd5ce7c4), .xoshiro256ss_v1)!
+	mut exact := []f64{len: n}
+	defer {
+		unsafe { exact.free() }
+	}
+	for i := 0; i < n; i++ {
+		u := rng.next_f64_unit()!
+		mut v := 0.0
+		if i % 15 == 0 {
+			v = (u - 0.5) * gz
+		} else {
+			// Wide non-collapsed range: ~1e-4 to ~1.6e5 (mixed signs).
+			v = math.exp((u * 21.0) - 9.0)
+			if i % 3 == 0 {
+				v = -v
+			}
+		}
+		exact[i] = v
+		single.add(v)!
+		if i < 200 {
+			part_a1.add(v)!
+			part_a2.add(v)!
+		} else if i < 400 {
+			part_b1.add(v)!
+			part_b2.add(v)!
+		} else {
+			part_c1.add(v)!
+			part_c2.add(v)!
+		}
+	}
+
+	// Verify BOTH merge trees: ((A + B) + C) and (A + (B + C)) match single-pass!
+	part_a1.merge(&part_b1)!
+	part_a1.merge(&part_c1)!
+	part_b2.merge(&part_c2)!
+	part_a2.merge(&part_b2)!
+
+	assert single.collapsed_bins() == 0
+	assert part_a1.collapsed_bins() == 0
+	assert part_a2.collapsed_bins() == 0
+	assert part_a1.count() == single.count() && part_a2.count() == single.count()
+	assert part_a1.min()! == single.min()! && part_a2.min()! == single.min()!
+	assert part_a1.max()! == single.max()! && part_a2.max()! == single.max()!
+
+	sort_f64_in_place(mut exact)
+	mut prev_est := single.quantile(0.0)!
+	mut checked_nonzero := 0
+	mut checked_zero := 0
+	for r := 1; r <= n; r++ {
+		// Interior rank probe guarantees exact ceil(q * n) == r without float boundary ambiguity.
+		q := (f64(r) - 0.5) / f64(n)
+		est_res := single.quantile_estimate(q)!
+		est_l := part_a1.quantile_estimate(q)!
+		est_r := part_a2.quantile_estimate(q)!
+		assert !est_res.in_collapsed_region
+		assert !est_l.in_collapsed_region
+		assert !est_r.in_collapsed_region
+		est := est_res.value
+		assert est >= prev_est
+		prev_est = est
+		truth := exact[r - 1]
+		if math.abs(truth) <= gz {
+			assert est == 0.0
+			checked_zero++
+		} else {
+			rel := math.abs(est - truth) / math.abs(truth)
+			assert rel <= alpha + 1e-9
+			checked_nonzero++
+		}
+		assert math.abs(est_l.value - est) <= 1e-12 * math.abs(est) + 1e-15
+		assert math.abs(est_r.value - est) <= 1e-12 * math.abs(est) + 1e-15
+	}
+	assert checked_nonzero > 500
+	assert checked_zero > 20
+}
+
+fn test_law_ddsketch_collapse_extremes_and_subnormals() ! {
+	alpha := 0.05
+	min_gz := ddsketch_min_gamma_zero(alpha)!
+	mut d_lo := new_ddsketch(DDSketchConfig{
+		alpha:             alpha
+		gamma_zero:        min_gz
+		max_bins:          16
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})!
+	mut d_hi := new_ddsketch(DDSketchConfig{
+		alpha:             alpha
+		gamma_zero:        min_gz
+		max_bins:          16
+		collapse_policy:   .collapse_highest
+		non_finite_policy: .reject
+	})!
+	defer {
+		d_lo.destroy()
+		d_hi.destroy()
+	}
+
+	samples := [-math.max_f64, -1e100, -10.0, -5e-324, 0.0, 5e-324, min_gz * 1.1, 10.0, 1e100,
+		math.max_f64]
+	defer {
+		unsafe { samples.free() }
+	}
+	for v in samples {
+		d_lo.add(v)!
+		d_hi.add(v)!
+	}
+	assert d_lo.collapsed_bins() > 0
+	assert d_hi.collapsed_bins() > 0
+
+	// Under .collapse_lowest, extreme high tails (+max_f64 and -max_f64) remain uncollapsed & accurate.
+	e_max := d_lo.quantile_estimate(0.95)!
+	assert !e_max.in_collapsed_region
+	assert math.abs(e_max.value - math.max_f64) / math.max_f64 <= alpha + 1e-9
+	e_min := d_lo.quantile_estimate(0.05)!
+	assert !e_min.in_collapsed_region
+	assert math.abs(e_min.value + math.max_f64) / math.max_f64 <= alpha + 1e-9
+
+	// Zero region (ranks 4,5,6 -> subnormals & 0.0) returns exact 0.0.
+	assert d_lo.quantile(0.45)! == 0.0
+	assert d_lo.quantile(0.55)! == 0.0
+
+	// Under .collapse_highest, smallest non-zero positive value (min_gz * 1.1) stays uncollapsed & accurate.
+	e_small := d_hi.quantile_estimate(0.65)!
+	assert !e_small.in_collapsed_region
+	assert math.abs(e_small.value - min_gz * 1.1) / (min_gz * 1.1) <= alpha + 1e-9
+	e_tail := d_hi.quantile_estimate(0.95)!
+	assert e_tail.in_collapsed_region
+}

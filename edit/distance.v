@@ -11,6 +11,8 @@ pub const err_scratch_too_small = 20952
 pub const err_pattern_too_long = 20953
 pub const err_uninitialized = 20954
 pub const err_overflow = 20955
+pub const err_output_too_small = 20956
+pub const err_length_mismatch = 20957
 
 // WithinOutcome represents the domain result of a threshold-bounded edit distance check.
 // Exceeding max_dist is an ordinary outcome (within == false, distance == 0), not an error.
@@ -515,6 +517,12 @@ pub fn within_u8_into(mut scratch []int, a []u8, b []u8, max_dist int) !WithinOu
 	}
 	ta := unsafe { a[p..p + tm] }
 	tb := unsafe { b[p..p + tn] }
+	if k_eff <= 3 {
+		if tm <= tn {
+			return small_within_trimmed_u8(ta, tb, k_eff)
+		}
+		return small_within_trimmed_u8(tb, ta, k_eff)
+	}
 	if tm <= tn {
 		return banded_within_u8(mut scratch, ta, tb, k_eff)
 	}
@@ -581,6 +589,12 @@ pub fn within_u32_into(mut scratch []int, a []u32, b []u32, max_dist int) !Withi
 	}
 	ta := unsafe { a[p..p + tm] }
 	tb := unsafe { b[p..p + tn] }
+	if k_eff <= 3 {
+		if tm <= tn {
+			return small_within_trimmed_u32(ta, tb, k_eff)
+		}
+		return small_within_trimmed_u32(tb, ta, k_eff)
+	}
 	if tm <= tn {
 		return banded_within_u32(mut scratch, ta, tb, k_eff)
 	}

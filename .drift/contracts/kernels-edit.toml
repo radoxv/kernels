@@ -1,6 +1,6 @@
 drift = "0.3"
 id = "kernels-edit"
-intent = "Verify zero-allocation exact Levenshtein distance with overlapping affix trimming, Ukkonen banded threshold outcomes (distinct from errors), Myers 64-bit bit-vector search up to bit 63 with compiled pattern reuse, and atomic error handling over byte and u32 slices in module kernels.edit."
+intent = "Verify zero-allocation exact Levenshtein distance with overlapping affix trimming, small-k specialization (k <= 3), Ukkonen banded threshold outcomes, Myers 64-bit bit-vector search and multi-lane SIMD batching, multi-word Block Myers with active band, exact unit-cost Wavefront Alignment, linear-space Hirschberg optimal edit scripts, and atomic error handling over byte and u32 slices in module kernels.edit."
 
 [use]
 profile = "kernels-api@1"
@@ -12,7 +12,11 @@ reads = []
 indirect = "none"
 
 [bind]
-code = ["edit/distance.v", "edit/myers.v", "edit/edit_test.v", "edit/edit_laws_test.v"]
+code = [
+  "edit/distance.v", "edit/small.v", "edit/myers.v", "edit/blocks.v", "edit/wavefront.v",
+  "edit/trace.v", "edit/myers_simd.v", "edit/edit_simd.h", "edit/edit_test.v",
+  "edit/edit_laws_test.v", "edit/edit_simd_test.v",
+]
 
 [cases.distance-u8-overlapping-affixes-exact]
 at = ["unit"]
@@ -128,6 +132,77 @@ then.ok = true
 then.error_code = ""
 then.int_output = 2
 then.bool_output = true
+
+[cases.within-u8-small-k-specialized-exact]
+at = ["unit"]
+writes = []
+when.operation = "within_small_k"
+then.ok = true
+then.error_code = ""
+then.text_output = "k1y=1|k1n=0|k2y=2|k2n=0|k3y=3|k3n=0|u32=2"
+
+[cases.block-myers-word-boundaries-exact]
+at = ["unit"]
+writes = ["scratch"]
+when.operation = "block_myers_boundaries"
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.text_output = "64:3|65:3|128:3|129:3|256:3"
+
+[cases.block-myers-scratch-too-small-atomic]
+at = ["unit"]
+writes = []
+when.operation = "block_myers_scratch_small"
+when.samples = [111, 222]
+then.ok = false
+then.error_code = "20952"
+then.category = "invalid_input"
+then.text_output = "111,222"
+
+[cases.wfa-distance-and-within-exact]
+at = ["unit"]
+writes = ["scratch"]
+when.operation = "wfa_low_div"
+when.int_input = 512
+when.int_arg = 5
+then.ok = true
+then.error_code = ""
+then.int_output = 5
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.hirschberg-optimal-script-replay-exact]
+at = ["unit"]
+writes = ["scratch"]
+when.operation = "hirschberg_replay"
+when.text_arg = "exponential"
+when.text_secondary = "polynomial"
+then.ok = true
+then.error_code = ""
+then.int_output = 6
+then.bool_output = true
+then.bool_secondary = true
+
+[cases.hirschberg-output-too-small-atomic]
+at = ["unit"]
+writes = []
+when.operation = "hirschberg_output_small"
+when.samples = [777, 888, 777, 888, 777, 888]
+then.ok = false
+then.error_code = "20956"
+then.category = "invalid_input"
+then.text_output = "777,888,777,888,777,888|op=delete:9:8"
+
+[cases.myers-simd-batch-parity-and-errors-atomic]
+at = ["unit"]
+writes = []
+when.operation = "myers_simd_batch"
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.bool_secondary = true
+then.text_output = "out=20956|len=20957|long=20953|uninit=20954"
 
 [approval]
 behavior_ref = "dr2b:ca1b3a865276"

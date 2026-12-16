@@ -4,6 +4,14 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+- `kernels.edit`: Integrated exact tiny-threshold specialization (`k <= 3`: `O(1)` post-affix-trim `k == 1`, `mbleven` dominating models for `k == 2`, and stack-only `[4]int` diamond wavefront for `k == 3` with 8-byte SWAR match extension) directly into `within_u8_into` and `within_u32_into`.
+- `kernels.edit`: Added multi-word Block Myers (`block_myers_scratch_len`, `block_myers_distance_u8_into`, `block_myers_within_u8_into`) extending bit-vector Levenshtein beyond 64 symbols with proved Lipschitz-1 active-band pruning over caller-supplied `[]u64` scratch.
+- `kernels.edit`: Added exact unit-cost diamond-pruned Wavefront Alignment (`wfa_distance_scratch_len`, `wfa_within_scratch_len`, `wfa_distance_u8_into`, `wfa_within_u8_into`) in `O(k)` scratch with 8-byte SWAR match extension for low-divergence sequences.
+- `kernels.edit`: Added iterative linear-space Hirschberg optimal edit script reconstruction (`EditOpKind`, `EditOp`, `EditScriptResult`, `hirschberg_scratch_len`, `hirschberg_output_len`, `hirschberg_script_u8_into`) with deterministic tie-breaking and preflight error atomicity (`err_output_too_small` `20956`).
+- `kernels.edit`: Added multi-lane x86-64 AVX2 (4x `u64`) and SSE2 (2x `u64`) batch Myers64 (`MyersPatternU8.distance_batch_into`, `MyersPatternU8.within_batch_into`, `myers_distance_u8_batch_into`, `myers_within_u8_batch_into`, `err_length_mismatch` `20957`) in confined `edit/edit_simd.h` with zero-allocation heterogeneous-length streaming lane refill, portable scalar fallback, downmasked tier equivalence suite (`edit/edit_simd_test.v`), and `gcc-simd` CI coverage.
+- `kernels.stats`: Added bounded-bin relative-error `DDSketch` (`NonFinitePolicy`, `DDSketchCollapsePolicy`, `DDSketchConfig`, `DDSketchEstimate`, `ddsketch_min_gamma_zero`, `new_ddsketch`, `add`, `merge`, `quantile`, `quantile_estimate`, `collapsed_bins`, `min`, `max`, `count`, idempotent `destroy`) with domain-qualified normal binary64 accuracy across separate positive/negative logarithmic stores, explicit zero region (`|x| <= gamma_zero`), exact 128-bit rank precision above `2^53`, and explicit collapse-region provenance.
+- Benchmarks & version: Added Wave 9.1 edit/stats benchmark rows to `tools/bench/simd_bench.v` (`make bench`), bumped version to `0.4.0` (`v.mod`, `kernels.v`), updated module/architecture/ownership/laws docs, `tools/check_imports.py` (`kernels.edit` Layer 1), and DRIFT contracts (`kernels-edit.toml` +7 cases, `kernels-stats.toml` +4 cases; 11 contracts / 134 cases).
+
 ## 0.3.1
 
 - `kernels.edit`: Relocated local stable error codes (`err_invalid_limit`, `err_scratch_too_small`, `err_pattern_too_long`, `err_uninitialized`, `err_overflow`) from `21001..21005` into `20951..20955` so all 11 modules stay strictly within `kernels`'s registered `20000..20999` error-code block without overlapping `collections`.

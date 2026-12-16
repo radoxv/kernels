@@ -1,15 +1,16 @@
 # Module `kernels.stats` (P1 — Layer 4)
 
 - **Import:** `import kernels.stats`
-- **File:** `stats/stats.v` (`module stats`)
+- **Files:** `stats/stats.v`, `stats/ddsketch.v` (`module stats`)
 - **Runtime imports:** `kernels`, `kernels.numeric`, `kernels.random`, `base.errors`, `math` (vlib)
-- **Canonical owner of:** `Moments`, `OutOfRangePolicy`, `Histogram`, `QuantileConfig`, `QuantileSketch`, `RankPolicy`, `FitOptions`, `LinearFit`, `OlsFit`, `fit_linear`, `fit_ols`.
+- **Canonical owner of:** `Moments`, `OutOfRangePolicy`, `Histogram`, `QuantileConfig`, `QuantileSketch`, `NonFinitePolicy`, `DDSketchCollapsePolicy`, `DDSketchConfig`, `DDSketchEstimate`, `DDSketch`, `RankPolicy`, `FitOptions`, `LinearFit`, `OlsFit`, `fit_linear`, `fit_ols`.
 
 Provides online streaming moments with exact parallel merge, explicit-edge
-histograms, deterministic bounded KLL quantile sketches, and Householder QR
-least-squares regression with explicit rank diagnostics. Heap-owning types
-(`Histogram`, `QuantileSketch`, `OlsFit`) have explicit single ownership and
-idempotent `destroy()` under `-gc none`.
+histograms, deterministic bounded KLL quantile sketches, bounded-bin
+relative-error DDSketches, and Householder QR least-squares regression with
+explicit rank diagnostics. Heap-owning types (`Histogram`, `QuantileSketch`,
+`DDSketch`, `OlsFit`) have explicit single ownership and idempotent `destroy()`
+under `-gc none`.
 
 ## Error Codes (`20900..20949`)
 
@@ -61,6 +62,24 @@ idempotent `destroy()` under `-gc none`.
 - `pub fn (mut q QuantileSketch) merge(other &QuantileSketch) !` — merges items from `other` into `q` (rejects uninitialized, mismatched `k`, or `u64` count overflow).
 - `pub fn (q QuantileSketch) estimate(quantile f64) !f64` — requires `0.0 <= quantile <= 1.0` (finite, else `err_out_of_range`) and `count > 0` (else `err_empty_input`). Returns exact order statistic (nearest-rank `ceil(q * n) - 1` clamped to `[0, n - 1]`) when uncompacted, weighted KLL level order statistic when compacted.
 - `pub fn (mut q QuantileSketch) destroy()` — frees every inner level slice before freeing outer `levels` slice, idempotently under `-gc none`. Do not copy a constructed `QuantileSketch`.
+
+### `DDSketch` (Bounded-Bin Relative-Error Quantile Sketch — Single-Owner Heap Container)
+- `pub const ddsketch_min_alpha = 1e-9`, `pub const ddsketch_min_bins = 2`, `pub const ddsketch_max_bins = 65536`.
+- `pub fn ddsketch_min_gamma_zero(alpha f64) !f64` — returns the minimum valid zero-region threshold `(2 * 2^-1022) / (1 - alpha)` so every non-zero bin representative stays strictly normal in IEEE-754 binary64 (full 53-bit significand precision, no subnormal accuracy loss).
+- `pub enum NonFinitePolicy { unset, reject, ignore }` — zero value `.unset` fails closed (`err_invalid_policy`).
+- `pub enum DDSketchCollapsePolicy { unset, collapse_lowest, collapse_highest }` — zero value `.unset` fails closed (`err_invalid_policy`).
+- `pub struct DDSketchConfig { pub: alpha f64, gamma_zero f64, max_bins int, collapse_policy DDSketchCollapsePolicy, non_finite_policy NonFinitePolicy }` — requires finite `ddsketch_min_alpha <= alpha < 1.0`, finite `gamma_zero >= ddsketch_min_gamma_zero(alpha)`, and `ddsketch_min_bins <= max_bins <= ddsketch_max_bins` (`err_invalid_config`).
+- `pub struct DDSketchEstimate { pub: value f64, in_collapsed_region bool }`
+- **Domain-qualified accuracy contract:**
+  - **Zero region (`|x| <= gamma_zero`):** mapped to an explicit zero counter; `quantile(q)` returns exact `0.0` (absolute error `<= gamma_zero`, covering all IEEE-754 subnormals cleanly).
+  - **Non-collapsed positive (`x > gamma_zero`) and negative (`x < -gamma_zero`) bins:** stored in separate logarithmic stores (negative store traversed in reverse order); relative error `|est - true| / |true| <= alpha` (up to floating-point `log`/`exp` rounding), with exact 128-bit integer rank computation even for `count() > 2^53`.
+  - **Collapsed boundary bin:** when observed values span more than `max_bins` bins, out-of-window values fold into `bins[0]` (`.collapse_lowest`, preserving tail accuracy for p99/p99.9) or `bins[max_bins - 1]` (`.collapse_highest`, preserving low-end accuracy). Relative error `<= alpha` is **not** guaranteed inside a collapsed boundary bin; `collapsed_bins()` is a saturating non-zero collapse diagnostic (`0` iff no collapse occurred; exact counts may differ across merge trees) and `quantile_estimate(q).in_collapsed_region` reports per-query collapse provenance.
+- `pub fn new_ddsketch(cfg DDSketchConfig) !DDSketch`
+- `pub fn (d DDSketch) is_valid() bool`, `count() u64`, `alpha() f64`, `gamma_zero() f64`, `max_bins() int`, `collapsed_bins() u64`, `min() !f64`, `max() !f64`.
+- `pub fn (mut d DDSketch) add(x f64) !` — O(1) dense-window bin update, 0 heap allocations on positive streams after construction (negative store allocates lazily up to `max_bins`); error-atomic on `.reject` non-finite (`err_nan_or_inf`) or `u64` count overflow (`err_overflow`); `.ignore` skips non-finite values without mutating state.
+- `pub fn (mut d DDSketch) merge(other &DDSketch) !` — requires identical `alpha`, `gamma_zero`, `max_bins`, `collapse_policy`, and `non_finite_policy` (`err_policy_mismatch`) and preflight-checked `u64` count sum (`err_overflow`); preserves collapse provenance cleanly.
+- `pub fn (d DDSketch) quantile(q f64) !f64`, `quantile_estimate(q f64) !DDSketchEstimate` — monotonic across `0.0 <= q <= 1.0`, rejects invalid `q` (`err_out_of_range`) or empty sketch (`err_empty_input`).
+- `pub fn (mut d DDSketch) destroy()` — frees both positive and negative bin slices idempotently under `-gc none`. Do not copy a constructed `DDSketch`.
 
 ### Column-Pivoted Householder QR Least-Squares Regression (`fit_linear`, `fit_ols`)
 - `pub enum RankPolicy { unset, require_full_rank, diagnose_rank }` — zero value `.unset` fails closed.
