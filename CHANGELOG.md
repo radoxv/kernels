@@ -4,6 +4,8 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+## 0.4.1
+
 - `kernels.edit`: Integrated exact tiny-threshold specialization (`k <= 3`: `O(1)` post-affix-trim `k == 1`, `mbleven` dominating models for `k == 2`, and stack-only `[4]int` diamond wavefront for `k == 3` with 8-byte SWAR match extension) directly into `within_u8_into` and `within_u32_into`.
 - `kernels.edit`: Added multi-word Block Myers (`block_myers_scratch_len`, `block_myers_distance_u8_into`, `block_myers_within_u8_into`) extending bit-vector Levenshtein beyond 64 symbols with proved Lipschitz-1 active-band pruning over caller-supplied `[]u64` scratch.
 - `kernels.edit`: Added exact unit-cost diamond-pruned Wavefront Alignment (`wfa_distance_scratch_len`, `wfa_within_scratch_len`, `wfa_distance_u8_into`, `wfa_within_u8_into`) in `O(k)` scratch with 8-byte SWAR match extension for low-divergence sequences.
