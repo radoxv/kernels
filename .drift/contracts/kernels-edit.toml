@@ -205,7 +205,7 @@ then.bool_secondary = true
 then.text_output = "out=20956|len=20957|long=20953|uninit=20954"
 
 [approval]
-behavior_ref = "dr2b:ca1b3a865276"
+behavior_ref = "dr2b:e07de7a8d498"
 assurance_ref = "dr2a:fe5784587e21"
 by = "Lukasz Radkiewicz"
-at = 2026-12-15T16:37:19Z
+at = 2026-12-16T15:05:09Z

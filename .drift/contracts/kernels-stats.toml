@@ -153,7 +153,7 @@ then.error_code = ""
 then.text_output = "pol=20901|cfg=20909|uninit=20902|empty=20904|q=20908|nan=20903|ign=0"
 
 [approval]
-behavior_ref = "dr2b:d3cdfc078201"
+behavior_ref = "dr2b:8655dc6f73e8"
 assurance_ref = "dr2a:c1ee26c48e3d"
 by = "Lukasz Radkiewicz"
-at = 2026-12-09T19:25:09Z
+at = 2026-12-16T15:05:09Z
