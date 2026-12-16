@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <limits.h>
 
 #ifdef _MSC_VER
 #include <intrin.h>
@@ -98,6 +100,9 @@ static inline uint64_t kernels_xgetbv0(void) {
 
 #if defined(__linux__)
 static inline int kernels_read_sysfs_line(const char *path, char *buf, size_t buf_cap) {
+	if (!path || !buf || buf_cap == 0u || buf_cap > (size_t)INT_MAX) {
+		return 0;
+	}
 	FILE *f = fopen(path, "r");
 	if (!f) {
 		return 0;
@@ -115,12 +120,16 @@ static inline int kernels_read_sysfs_line(const char *path, char *buf, size_t bu
 }
 
 static inline int kernels_parse_u64_dec(const char *s, uint64_t *out) {
-	if (!s || s[0] < '0' || s[0] > '9') {
+	if (!s || !out || s[0] < '0' || s[0] > '9') {
 		return 0;
 	}
+	int saved_errno = errno;
+	errno = 0;
 	char *end = NULL;
 	unsigned long long v = strtoull(s, &end, 10);
-	if (end == s || *end != '\0') {
+	int parse_errno = errno;
+	errno = saved_errno;
+	if (parse_errno == ERANGE || end == s || *end != '\0') {
 		return 0;
 	}
 	*out = (uint64_t)v;
@@ -128,30 +137,47 @@ static inline int kernels_parse_u64_dec(const char *s, uint64_t *out) {
 }
 
 static inline int kernels_parse_cache_size(const char *s, uint64_t *out) {
-	if (!s || s[0] < '0' || s[0] > '9') {
+	if (!s || !out || s[0] < '0' || s[0] > '9') {
 		return 0;
 	}
+	int saved_errno = errno;
+	errno = 0;
 	char *end = NULL;
 	unsigned long long v = strtoull(s, &end, 10);
-	if (end == s) {
+	int parse_errno = errno;
+	errno = saved_errno;
+	if (parse_errno == ERANGE || end == s) {
 		return 0;
 	}
 	uint64_t mult = 1ull;
 	if (*end == 'K' || *end == 'k') {
+		if (end[1] != '\0') {
+			return 0;
+		}
 		mult = 1024ull;
 	} else if (*end == 'M' || *end == 'm') {
+		if (end[1] != '\0') {
+			return 0;
+		}
 		mult = 1024ull * 1024ull;
 	} else if (*end == 'G' || *end == 'g') {
+		if (end[1] != '\0') {
+			return 0;
+		}
 		mult = 1024ull * 1024ull * 1024ull;
 	} else if (*end != '\0') {
 		return 0;
 	}
-	*out = (uint64_t)v * mult;
+	uint64_t u = (uint64_t)v;
+	if (u > UINT64_MAX / mult) {
+		return 0;
+	}
+	*out = u * mult;
 	return 1;
 }
 
 static inline void kernels_probe_linux_sysfs(kernels_cpu_probe_result_t *out) {
-	char path[128];
+	char path[384];
 	char buf[64];
 
 	/* Probe cache hierarchy from cpu0. */
@@ -472,11 +498,16 @@ static inline void kernels_cpu_probe_topology_cache(kernels_cpu_probe_result_t *
 				if (GetLogicalProcessorInformationEx(RelationAll, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)buf, &len)) {
 					uint32_t phys = 0;
 					DWORD offset = 0;
-					while (offset < len) {
+					const DWORD hdr_size = (DWORD)(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Size) + sizeof(DWORD));
+					const DWORD cache_rec_size = (DWORD)(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Cache) + sizeof(CACHE_RELATIONSHIP));
+					while (offset <= len && (len - offset) >= hdr_size) {
 						PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX info = (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(buf + offset);
+						if (info->Size < hdr_size || info->Size > (len - offset)) {
+							break;
+						}
 						if (info->Relationship == RelationProcessorCore) {
 							phys++;
-						} else if (info->Relationship == RelationCache) {
+						} else if (info->Relationship == RelationCache && info->Size >= cache_rec_size) {
 							CACHE_RELATIONSHIP *c = &info->Cache;
 							if (c->LineSize >= 16 && (c->LineSize & (c->LineSize - 1)) == 0) {
 								if (!out->line_size_probed || (c->Level == 1 && c->Type == CacheData)) {
@@ -492,7 +523,6 @@ static inline void kernels_cpu_probe_topology_cache(kernels_cpu_probe_result_t *
 								out->l3_bytes = (uint64_t)c->CacheSize;
 							}
 						}
-						if (info->Size == 0) break;
 						offset += info->Size;
 					}
 					if (phys > 0) {
@@ -511,7 +541,13 @@ static inline uint32_t kernels_cpu_simd_compiled(void) {
 	return (uint32_t)KERNELS_HAVE_X86_64_SIMD;
 }
 
-#if !defined(__TINYC__) && !defined(_MSC_VER) && (defined(__GNUC__) || defined(__clang__))
+#if !defined(__TINYC__) && !defined(_MSC_VER) && (defined(__GNUC__) || defined(__clang__)) && defined(__GCC_ATOMIC_LLONG_LOCK_FREE) && (__GCC_ATOMIC_LLONG_LOCK_FREE == 2)
+#define KERNELS_CPU_HAVE_LOCKFREE_ISA_CACHE 1
+#else
+#define KERNELS_CPU_HAVE_LOCKFREE_ISA_CACHE 0
+#endif
+
+#if KERNELS_CPU_HAVE_LOCKFREE_ISA_CACHE
 static uint64_t kernels_cpu_isa_cache_word = 0ull;
 
 static inline uint64_t kernels_cpu_isa_cache_load_or_init(kernels_cpu_probe_result_t *out_opt) {
@@ -543,7 +579,7 @@ static inline void kernels_cpu_probe_isa_cached(kernels_cpu_probe_result_t *out)
 	if (!out) {
 		return;
 	}
-#if !defined(__TINYC__) && !defined(_MSC_VER) && (defined(__GNUC__) || defined(__clang__))
+#if KERNELS_CPU_HAVE_LOCKFREE_ISA_CACHE
 	(void)kernels_cpu_isa_cache_load_or_init(out);
 #else
 	kernels_cpu_probe_isa(out);
@@ -552,8 +588,14 @@ static inline void kernels_cpu_probe_isa_cached(kernels_cpu_probe_result_t *out)
 
 static inline uint64_t kernels_cpu_host_dispatch_mask(void) {
 #if KERNELS_HAVE_X86_64_SIMD
+#if KERNELS_CPU_HAVE_LOCKFREE_ISA_CACHE
 	uint64_t w = kernels_cpu_isa_cache_load_or_init(NULL);
 	return w & 0x00ffffffffffffffull;
+#else
+	kernels_cpu_probe_result_t tmp;
+	kernels_cpu_probe_isa(&tmp);
+	return tmp.feature_bits & 0x00ffffffffffffffull;
+#endif
 #else
 	return 0ull;
 #endif

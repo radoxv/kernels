@@ -812,3 +812,107 @@ fn test_ddsketch_policies_zero_region_collapse_merge_and_lifecycle() ! {
 	d_sat.add(1e18)!
 	assert d_sat.collapsed_bins() == max_u64
 }
+
+fn check_ddsketch_extremes_for_alpha(alpha f64) ! {
+	min_gz := ddsketch_min_gamma_zero(alpha)!
+	mut d_lo := new_ddsketch(DDSketchConfig{
+		alpha:             alpha
+		gamma_zero:        min_gz
+		max_bins:          32
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})!
+	defer {
+		d_lo.destroy()
+	}
+	mut d_hi := new_ddsketch(DDSketchConfig{
+		alpha:             alpha
+		gamma_zero:        min_gz
+		max_bins:          32
+		collapse_policy:   .collapse_highest
+		non_finite_policy: .reject
+	})!
+	defer {
+		d_hi.destroy()
+	}
+
+	vals := [-1e308, -1e-307, -1e-308, 1e-308, 1e-307, 1e308]!
+	for v in vals {
+		d_lo.add(v)!
+		d_hi.add(v)!
+	}
+	assert d_lo.count() == 6 && d_hi.count() == 6
+	assert d_lo.collapsed_bins() > 0 && d_hi.collapsed_bins() > 0
+
+	// Tight rounding allowance relative to alpha so even alpha = 1e-9 is strictly checked.
+	bound := alpha * (1.0 + 1e-6)
+
+	// Zero region (ranks 3, 4 -> ±1e-308, since 1e-308 < min_gz) returns exact 0.0.
+	z1 := d_lo.quantile_estimate(0.45)!
+	z2 := d_lo.quantile_estimate(0.60)!
+	assert z1.value == 0.0 && !z1.in_collapsed_region
+	assert z2.value == 0.0 && !z2.in_collapsed_region
+
+	// .collapse_lowest keeps ±1e308 uncollapsed with relative error <= alpha and marks ±1e-307 collapsed.
+	lo_neg := d_lo.quantile_estimate(0.10)!
+	lo_sm_neg := d_lo.quantile_estimate(0.30)!
+	lo_sm_pos := d_lo.quantile_estimate(0.75)!
+	lo_pos := d_lo.quantile_estimate(0.95)!
+	assert !lo_neg.in_collapsed_region && !lo_pos.in_collapsed_region
+	assert lo_sm_neg.in_collapsed_region && lo_sm_pos.in_collapsed_region
+	assert math.is_finite(lo_neg.value) && math.is_finite(lo_pos.value)
+	assert math.abs(lo_neg.value + 1e308) / 1e308 <= bound
+	assert math.abs(lo_pos.value - 1e308) / 1e308 <= bound
+
+	// .collapse_highest keeps ±1e-307 uncollapsed with relative error <= alpha and marks ±1e308 collapsed.
+	hi_big_neg := d_hi.quantile_estimate(0.10)!
+	hi_sm_neg := d_hi.quantile_estimate(0.30)!
+	hi_sm_pos := d_hi.quantile_estimate(0.75)!
+	hi_big_pos := d_hi.quantile_estimate(0.95)!
+	assert !hi_sm_neg.in_collapsed_region && !hi_sm_pos.in_collapsed_region
+	assert hi_big_neg.in_collapsed_region && hi_big_pos.in_collapsed_region
+	assert math.abs(hi_sm_neg.value + 1e-307) / 1e-307 <= bound
+	assert math.abs(hi_sm_pos.value - 1e-307) / 1e-307 <= bound
+}
+
+fn test_ddsketch_extreme_1e308_and_1e_minus_308_boundaries() ! {
+	// gamma_zero = 1e-308 is strictly below ddsketch_min_gamma_zero(alpha) (~4.45e-308) and must fail closed.
+	if mut d_bad := new_ddsketch(DDSketchConfig{
+		alpha:             0.01
+		gamma_zero:        1e-308
+		max_bins:          64
+		collapse_policy:   .collapse_lowest
+		non_finite_policy: .reject
+	})
+	{
+		d_bad.destroy()
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_config
+		errors.destroy_error(err)
+	}
+
+	// Test both minimum allowed alpha (1e-9) and standard alpha (0.01) across ±1e308, ±1e-308, ±1e-307.
+	alphas := [ddsketch_min_alpha, 0.01]!
+	for alpha in alphas {
+		check_ddsketch_extremes_for_alpha(alpha)!
+	}
+
+	// Directly exercise check_design_len on representable and overflowing (rows, cols) pairs,
+	// including a pair whose naive u64 product wraps to a small non-zero design_len.
+	check_design_len(15, 5, 3)!
+	wrap_dim := int(u64(1) << 32) + 1
+	wrapped_u64 := u64(wrap_dim) * u64(wrap_dim)
+	if _ := check_design_len(int(wrapped_u64), wrap_dim, wrap_dim) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_length_mismatch
+		errors.destroy_error(err)
+	}
+	if _ := check_design_len(max_int, max_int / 2 + 1, 2) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_length_mismatch
+		errors.destroy_error(err)
+	}
+}

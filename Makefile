@@ -95,7 +95,7 @@ ext-probe-gcc: vmod-shim
 
 bench: vmod-shim
 	@mkdir -p .build
-	VMODULES='$(VMODULES_PATH)' '$(V)' -prod -cc gcc -cflags '-ffp-contract=off' -o .build/simd_bench tools/bench/simd_bench.v
+	VMODULES='$(VMODULES_PATH)' '$(V)' -prod -cc gcc -cflags '-ffp-contract=off -fno-lto' -o .build/simd_bench tools/bench/simd_bench.v
 	.build/simd_bench
 
 lint:

@@ -4,6 +4,11 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+- Build: Pass `-fno-lto` in `Makefile` `bench` target `-cflags` alongside `-ffp-contract=off` for monolithic V `-prod` builds (`vlang/v#34194`).
+- C SIMD & probe headers: Compile all 6 C headers cleanly under strict GCC C11 (`-std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wundef -Werror -O2`), enlarge Linux sysfs path buffers and add overflow/`ERANGE`/suffix/record-bound checks with `errno` preservation and lock-free atomic guard in `cpu/cpu_probe.h`, make `edit/edit_simd.h` fallback stubs `static inline`, fail closed on `(NULL, n > 0)` in `bytes/bytes_simd.h` `kernels_bytes_simd_is_ascii_{avx2,sse2}`, and add an explicit checked dimension multiplication helper (`check_design_len`) in `stats.fit_ols`.
+- `kernels.edit`: Make `wfa_within_scratch_len` and `wfa_distance_scratch_len` globally monotone (`k_eff + 1` for positive arguments) so reusable scratch buffers sized for any upper-bound lengths `(max_a, max_b)` always suffice for all smaller pairs `(a <= max_a, b <= max_b)`.
+- Tests: Expand defensive boundary and SIMD equivalence regression coverage across `kernels_simd_test.v`, `arith/arith_simd_test.v`, `bytes/bytes_simd_test.v`, `cpu/cpu_test.v`, `edit/edit_test.v`, and `stats/stats_test.v`.
+
 ## 0.4.1
 
 - `kernels.edit`: Integrated exact tiny-threshold specialization (`k <= 3`: `O(1)` post-affix-trim `k == 1`, `mbleven` dominating models for `k == 2`, and stack-only `[4]int` diamond wavefront for `k == 3` with 8-byte SWAR match extension) directly into `within_u8_into` and `within_u32_into`.

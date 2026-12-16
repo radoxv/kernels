@@ -515,3 +515,20 @@ fn test_simd_bitwise_byte_into_tiers_and_aliasing() {
 		}
 	}
 }
+
+fn test_simd_is_ascii_null_ptr_fail_closed() {
+	if !cpu.simd_compiled() {
+		return
+	}
+	host_mask := cpu.host_dispatch_mask()
+	avx2_mask := cpu.feature_bit(.avx) | cpu.feature_bit(.avx2)
+	// Empty (len == 0) with nil pointer is trivially ASCII; non-zero len with nil pointer must fail closed (0).
+	assert C.kernels_bytes_simd_is_ascii_sse2(unsafe { nil }, 0) == 1
+	assert C.kernels_bytes_simd_is_ascii_sse2(unsafe { nil }, 5) == 0
+	assert C.kernels_bytes_simd_is_ascii_sse2(unsafe { nil }, 32) == 0
+	if (host_mask & avx2_mask) == avx2_mask {
+		assert C.kernels_bytes_simd_is_ascii_avx2(unsafe { nil }, 0) == 1
+		assert C.kernels_bytes_simd_is_ascii_avx2(unsafe { nil }, 5) == 0
+		assert C.kernels_bytes_simd_is_ascii_avx2(unsafe { nil }, 64) == 0
+	}
+}

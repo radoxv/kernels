@@ -971,15 +971,22 @@ pub fn (mut f OlsFit) destroy() {
 	f = OlsFit{}
 }
 
+fn check_design_len(design_len int, rows int, cols int) ! {
+	if rows > max_int / cols || design_len != rows * cols {
+		return errors.new_literal(err_length_mismatch, .invalid_input, 'design or y length mismatch')
+	}
+}
+
 // fit_ols fits a row-major rows x cols design matrix against y via Householder QR.
 pub fn fit_ols(design []f64, rows int, cols int, y []f64, opts FitOptions) !OlsFit {
 	opts.validate()!
 	if cols <= 0 || rows <= 0 || rows < cols {
 		return errors.new_literal(err_empty_input, .invalid_input, 'invalid design dimensions')
 	}
-	if y.len != rows || u64(design.len) != u64(rows) * u64(cols) {
+	if y.len != rows {
 		return errors.new_literal(err_length_mismatch, .invalid_input, 'design or y length mismatch')
 	}
+	check_design_len(design.len, rows, cols)!
 	for i in 0 .. design.len {
 		if !math.is_finite(design[i]) {
 			return errors.new_literal(err_nan_or_inf, .invalid_input, 'non-finite value in design matrix')

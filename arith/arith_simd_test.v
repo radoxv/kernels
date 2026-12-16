@@ -520,3 +520,136 @@ fn test_arith_simd_product_overflow_cancellation_witness() ! {
 		}
 	}
 }
+
+fn check_arith_bits_or_nan(got f64, want f64) {
+	if math.is_nan(want) {
+		assert math.is_nan(got)
+	} else {
+		assert math.f64_bits(got) == math.f64_bits(want)
+	}
+}
+
+fn check_arith_propagate_len(n int, tiers []u64, specials [14]f64) ! {
+	mut a := []f64{len: n}
+	mut b := []f64{len: n}
+	mut c := []f64{len: n}
+	mut y_ref_s := []f64{len: n}
+	mut y_ref_a := []f64{len: n}
+	mut y_got := []f64{len: n}
+	mut f_ref_s := []f64{len: n}
+	mut f_ref_a := []f64{len: n}
+	mut f_got := []f64{len: n}
+	defer {
+		unsafe {
+			a.free()
+			b.free()
+			c.free()
+			y_ref_s.free()
+			y_ref_a.free()
+			y_got.free()
+			f_ref_s.free()
+			f_ref_a.free()
+			f_got.free()
+		}
+	}
+	for i := 0; i < n; i++ {
+		a[i] = specials[i % specials.len]
+		b[i] = specials[(i + 3) % specials.len]
+		c[i] = specials[(i + 7) % specials.len]
+		y_ref_s[i] = c[i]
+		y_ref_a[i] = c[i]
+	}
+	axpy_into_with_mask(mut y_ref_s, -0.0, b, .strict, .forbid_overlap, .propagate, 0)!
+	axpy_into_with_mask(mut y_ref_a, -0.0, b, .approx, .forbid_overlap, .propagate, 0)!
+	fma_slice_into_with_mask(mut f_ref_s, a, b, c, .strict, .forbid_overlap, .propagate,
+		0)!
+	fma_slice_into_with_mask(mut f_ref_a, a, b, c, .approx, .forbid_overlap, .propagate,
+		0)!
+
+	for mask in tiers {
+		for i := 0; i < n; i++ {
+			y_got[i] = c[i]
+		}
+		axpy_into_with_mask(mut y_got, -0.0, b, .strict, .forbid_overlap, .propagate, mask)!
+		for i := 0; i < n; i++ {
+			check_arith_bits_or_nan(y_got[i], y_ref_s[i])
+		}
+		for i := 0; i < n; i++ {
+			y_got[i] = c[i]
+		}
+		axpy_into_with_mask(mut y_got, -0.0, b, .approx, .forbid_overlap, .propagate, mask)!
+		for i := 0; i < n; i++ {
+			check_arith_bits_or_nan(y_got[i], y_ref_a[i])
+		}
+		fma_slice_into_with_mask(mut f_got, a, b, c, .strict, .forbid_overlap, .propagate,
+			mask)!
+		for i := 0; i < n; i++ {
+			check_arith_bits_or_nan(f_got[i], f_ref_s[i])
+		}
+		fma_slice_into_with_mask(mut f_got, a, b, c, .approx, .forbid_overlap, .propagate,
+			mask)!
+		for i := 0; i < n; i++ {
+			check_arith_bits_or_nan(f_got[i], f_ref_a[i])
+		}
+	}
+}
+
+fn test_arith_simd_propagate_specials_subnormals_and_signed_zero() ! {
+	tiers := arith_simd_test_tiers()
+	defer {
+		unsafe {
+			tiers.free()
+		}
+	}
+	specials := [0.0, -0.0, 5e-324, -5e-324, 2.225073858507201e-308, -2.225073858507201e-308, 0.5,
+		-0.5, 1.0, -1.0, 1e308, math.inf(1), math.inf(-1), math.nan()]!
+	lens := [1, 2, 3, 9, 11, 15]!
+	for n in lens {
+		check_arith_propagate_len(n, tiers, specials)!
+	}
+
+	// Subnormal FMA-vs-unfused witness in both vector lanes (0..7) and tail (8..10):
+	// min_subnormal * 0.5 + min_subnormal:
+	// - .strict (single-rounded FMA): 1.5 * 5e-324 rounds ties-to-even to 2 * 5e-324 (bits = 2)
+	// - .approx (unfused): (5e-324 * 0.5) underflows ties-to-even to 0.0, 0.0 + 5e-324 = 5e-324 (bits = 1)
+	mut sub_a := []f64{len: 11, init: 5e-324}
+	mut sub_b := []f64{len: 11, init: 0.5}
+	mut sub_c := []f64{len: 11, init: 5e-324}
+	mut sub_y := []f64{len: 11, init: 5e-324}
+	mut sub_out := []f64{len: 11}
+	defer {
+		unsafe {
+			sub_a.free()
+			sub_b.free()
+			sub_c.free()
+			sub_y.free()
+			sub_out.free()
+		}
+	}
+	for mask in tiers {
+		for i := 0; i < 11; i++ {
+			sub_y[i] = 5e-324
+		}
+		axpy_into_with_mask(mut sub_y, 0.5, sub_a, .strict, .forbid_overlap, .reject, mask)!
+		for i := 0; i < 11; i++ {
+			assert math.f64_bits(sub_y[i]) == u64(2)
+		}
+		for i := 0; i < 11; i++ {
+			sub_y[i] = 5e-324
+		}
+		axpy_into_with_mask(mut sub_y, 0.5, sub_a, .approx, .forbid_overlap, .reject, mask)!
+		for i := 0; i < 11; i++ {
+			assert math.f64_bits(sub_y[i]) == u64(1)
+		}
+		fma_slice_into_with_mask(mut sub_out, sub_a, sub_b, sub_c, .strict, .forbid_overlap,
+			.reject, mask)!
+		for i := 0; i < 11; i++ {
+			assert math.f64_bits(sub_out[i]) == u64(2)
+		}
+		fma_slice_into_with_mask(mut sub_out, sub_a, sub_b, sub_c, .approx, .forbid_overlap,
+			.reject, mask)!
+		for i := 0; i < 11; i++ {
+			assert math.f64_bits(sub_out[i]) == u64(1)
+		}
+	}
+}

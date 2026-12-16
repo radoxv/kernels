@@ -3,6 +3,9 @@ module cpu
 import base.errors
 import os
 
+fn C.kernels_parse_u64_dec(s &char, out &u64) i32
+fn C.kernels_parse_cache_size(s &char, out &u64) i32
+
 fn probe_worker(iters int) {
 	candidates := [
 		KernelCandidate{
@@ -413,5 +416,48 @@ fn test_concurrent_dispatch_cache_tsan() {
 		assert r0.mask == r0.bits
 	} else {
 		assert r0.mask == 0
+	}
+}
+
+fn test_linux_sysfs_parsers_bounds_and_errno_preservation() {
+	$if linux {
+		mut out := u64(0xdeadbeef)
+		saved_errno := C.errno
+		C.errno = 42
+
+		// Reject overflow, ERANGE, bad suffix, empty, leading sign, and nil without mutating out or clobbering errno.
+		assert C.kernels_parse_u64_dec(c'99999999999999999999999999999', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+		assert C.kernels_parse_u64_dec(c'-1', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+		assert C.kernels_parse_u64_dec(c'123abc', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+		assert C.kernels_parse_u64_dec(unsafe { nil }, &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+
+		assert C.kernels_parse_cache_size(c'18446744073709551615K', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+		assert C.kernels_parse_cache_size(c'99999999999999999999999999999', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+		assert C.kernels_parse_cache_size(c'32Kjunk', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+		assert C.kernels_parse_cache_size(c'32KB', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+		assert C.kernels_parse_cache_size(c'32T', &out) == 0
+		assert out == u64(0xdeadbeef) && C.errno == 42
+
+		// Valid decimal and unit-suffixed values parse cleanly and preserve errno.
+		assert C.kernels_parse_u64_dec(c'18446744073709551615', &out) == 1
+		assert out == max_u64 && C.errno == 42
+		assert C.kernels_parse_cache_size(c'32K', &out) == 1
+		assert out == u64(32 * 1024) && C.errno == 42
+		assert C.kernels_parse_cache_size(c'16M', &out) == 1
+		assert out == u64(16 * 1024 * 1024) && C.errno == 42
+		assert C.kernels_parse_cache_size(c'1G', &out) == 1
+		assert out == u64(1024 * 1024 * 1024) && C.errno == 42
+		assert C.kernels_parse_cache_size(c'65536', &out) == 1
+		assert out == u64(65536) && C.errno == 42
+
+		C.errno = saved_errno
 	}
 }

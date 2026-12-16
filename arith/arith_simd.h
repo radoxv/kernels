@@ -17,7 +17,7 @@
 
 #if KERNELS_ARITH_HAVE_X86_64_SIMD
 
-static __attribute__((noinline, target("avx2,fma")))
+static __attribute__((noinline, unused, target("avx2,fma")))
 uint32_t kernels_arith_simd_axpy_strict_preflight_avx2_fma(const double *y, double a, const double *x, uint64_t n) {
 	uint64_t ba = (uint64_t)_mm_cvtsi128_si64(_mm_castpd_si128(_mm_set_sd(a)));
 	if ((ba & 0x7ff0000000000000ULL) == 0x7ff0000000000000ULL) {
@@ -64,7 +64,7 @@ uint32_t kernels_arith_simd_axpy_strict_preflight_avx2_fma(const double *y, doub
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2,fma")))
+static __attribute__((noinline, unused, target("avx2,fma")))
 void kernels_arith_simd_axpy_strict_avx2_fma(double *y, double a, const double *x, uint64_t n) {
 	if (n == 0ull || !y || !x) {
 		return;
@@ -84,7 +84,7 @@ void kernels_arith_simd_axpy_strict_avx2_fma(double *y, double a, const double *
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
 uint32_t kernels_arith_simd_axpy_approx_preflight_avx2(const double *y, double a, const double *x, uint64_t n) {
 	uint64_t ba = (uint64_t)_mm_cvtsi128_si64(_mm_castpd_si128(_mm_set_sd(a)));
 	if ((ba & 0x7ff0000000000000ULL) == 0x7ff0000000000000ULL) {
@@ -135,7 +135,7 @@ uint32_t kernels_arith_simd_axpy_approx_preflight_avx2(const double *y, double a
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
 void kernels_arith_simd_axpy_approx_avx2(double *y, double a, const double *x, uint64_t n) {
 	if (n == 0ull || !y || !x) {
 		return;
@@ -158,7 +158,7 @@ void kernels_arith_simd_axpy_approx_avx2(double *y, double a, const double *x, u
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline, target("avx2,fma")))
+static __attribute__((noinline, unused, target("avx2,fma")))
 uint32_t kernels_arith_simd_fma_slice_strict_preflight_avx2_fma(const double *a, const double *b, const double *c, uint64_t n) {
 	if (n == 0ull) {
 		return 1u;
@@ -205,7 +205,7 @@ uint32_t kernels_arith_simd_fma_slice_strict_preflight_avx2_fma(const double *a,
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2,fma")))
+static __attribute__((noinline, unused, target("avx2,fma")))
 void kernels_arith_simd_fma_slice_strict_avx2_fma(double *out, const double *a, const double *b, const double *c, uint64_t n) {
 	if (n == 0ull || !out || !a || !b || !c) {
 		return;
@@ -227,7 +227,7 @@ void kernels_arith_simd_fma_slice_strict_avx2_fma(double *out, const double *a, 
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
 uint32_t kernels_arith_simd_fma_slice_approx_preflight_avx2(const double *a, const double *b, const double *c, uint64_t n) {
 	if (n == 0ull) {
 		return 1u;
@@ -278,7 +278,7 @@ uint32_t kernels_arith_simd_fma_slice_approx_preflight_avx2(const double *a, con
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_ARITH_NO_FMA_ATTR))
 void kernels_arith_simd_fma_slice_approx_avx2(double *out, const double *a, const double *b, const double *c, uint64_t n) {
 	if (n == 0ull || !out || !a || !b || !c) {
 		return;

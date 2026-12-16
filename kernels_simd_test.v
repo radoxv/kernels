@@ -401,3 +401,106 @@ fn check_simd_inplace_aliasing(n int, tiers []u64) ! {
 		}
 	}
 }
+
+fn check_f64_bits_or_nan(got f64, want f64) {
+	if math.is_nan(want) {
+		assert math.is_nan(got)
+	} else {
+		assert math.f64_bits(got) == math.f64_bits(want)
+	}
+}
+
+fn check_simd_propagate_len(n int, tiers []u64, specials [14]f64) ! {
+	mut a := []f64{len: n}
+	mut b := []f64{len: n}
+	mut ref_add := []f64{len: n}
+	mut ref_scale := []f64{len: n}
+	mut got_out := []f64{len: n}
+	mut vout_buf := []f64{len: n}
+	defer {
+		unsafe {
+			a.free()
+			b.free()
+			ref_add.free()
+			ref_scale.free()
+			got_out.free()
+			vout_buf.free()
+		}
+	}
+	for i := 0; i < n; i++ {
+		a[i] = specials[i % specials.len]
+		b[i] = specials[(i + 5) % specials.len]
+	}
+	ref_sum_s := sum_f64_with_mask(a, .strict, .propagate, 0)!
+	ref_sum_a := sum_f64_with_mask(a, .approx, .propagate, 0)!
+	ref_dot_s := dot_f64_with_mask(a, b, .strict, .propagate, 0)!
+	ref_dot_a := dot_f64_with_mask(a, b, .approx, .propagate, 0)!
+	add_into_f64_with_mask(mut ref_add, a, b, .forbid_overlap, .propagate, 0)!
+	scale_into_f64_with_mask(mut ref_scale, a, -0.0, .forbid_overlap, .propagate, 0)!
+
+	va := unsafe { memory.unsafe_view_from_ptr[f64](a.data, n, 8)! }
+	vb := unsafe { memory.unsafe_view_from_ptr[f64](b.data, n, 8)! }
+	mut vout := unsafe { memory.unsafe_mut_view_from_ptr[f64](vout_buf.data, n, 8)! }
+
+	for mask in tiers {
+		check_f64_bits_or_nan(sum_f64_with_mask(a, .strict, .propagate, mask)!, ref_sum_s)
+		check_f64_bits_or_nan(sum_f64_with_mask(a, .approx, .propagate, mask)!, ref_sum_a)
+		check_f64_bits_or_nan(dot_f64_with_mask(a, b, .strict, .propagate, mask)!, ref_dot_s)
+		check_f64_bits_or_nan(dot_f64_with_mask(a, b, .approx, .propagate, mask)!, ref_dot_a)
+		check_f64_bits_or_nan(sum_view_f64_with_mask(va, .approx, .propagate, mask)!,
+			ref_sum_a)
+		check_f64_bits_or_nan(dot_view_f64_with_mask(va, vb, .strict, .propagate, mask)!,
+			ref_dot_s)
+		check_f64_bits_or_nan(dot_view_f64_with_mask(va, vb, .approx, .propagate, mask)!,
+			ref_dot_a)
+
+		add_into_f64_with_mask(mut got_out, a, b, .forbid_overlap, .propagate, mask)!
+		add_view_into_f64_with_mask(mut vout, va, vb, .propagate, mask)!
+		for i := 0; i < n; i++ {
+			check_f64_bits_or_nan(got_out[i], ref_add[i])
+			check_f64_bits_or_nan(vout_buf[i], ref_add[i])
+		}
+		scale_into_f64_with_mask(mut got_out, a, -0.0, .forbid_overlap, .propagate, mask)!
+		for i := 0; i < n; i++ {
+			check_f64_bits_or_nan(got_out[i], ref_scale[i])
+		}
+	}
+}
+
+fn test_simd_propagate_specials_tail_and_subnormals() ! {
+	tiers := simd_test_tiers()
+	defer {
+		unsafe {
+			tiers.free()
+		}
+	}
+	specials := [0.0, -0.0, 5e-324, -5e-324, 2.225073858507201e-308, -2.225073858507201e-308,
+		2.2250738585072014e-308, 1.0, -1.0, 1e308, -1e308, math.inf(1), math.inf(-1), math.nan()]!
+	lens := [1, 2, 3, 5, 7, 9, 11, 13, 15]!
+	for n in lens {
+		check_simd_propagate_len(n, tiers, specials)!
+	}
+
+	// Explicit -0.0 preservation in elementwise add (-0.0 + -0.0 == -0.0) and scale (+0.0 * -1.0 == -0.0).
+	neg_z := [-0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0]
+	pos_z := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	mut out_z := []f64{len: 9}
+	defer {
+		unsafe {
+			neg_z.free()
+			pos_z.free()
+			out_z.free()
+		}
+	}
+	neg_zero_bits := u64(0x8000000000000000)
+	for mask in tiers {
+		add_into_f64_with_mask(mut out_z, neg_z, neg_z, .forbid_overlap, .reject, mask)!
+		for i := 0; i < 9; i++ {
+			assert math.f64_bits(out_z[i]) == neg_zero_bits
+		}
+		scale_into_f64_with_mask(mut out_z, pos_z, -1.0, .forbid_overlap, .reject, mask)!
+		for i := 0; i < 9; i++ {
+			assert math.f64_bits(out_z[i]) == neg_zero_bits
+		}
+	}
+}
