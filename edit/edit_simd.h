@@ -12,7 +12,7 @@
 
 #if KERNELS_EDIT_HAVE_X86_64_SIMD
 
-static __attribute__((noinline, target("avx2"))) void kernels_edit_simd_myers_step4_shared_avx2(
+static __attribute__((noinline, unused, target("avx2"))) void kernels_edit_simd_myers_step4_shared_avx2(
 	const uint64_t *peq,
 	uint64_t high_bit,
 	const uint8_t *t0,
@@ -64,7 +64,7 @@ static __attribute__((noinline, target("avx2"))) void kernels_edit_simd_myers_st
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline)) void kernels_edit_simd_myers_step2_shared_sse2(
+static __attribute__((noinline, unused)) void kernels_edit_simd_myers_step2_shared_sse2(
 	const uint64_t *peq,
 	uint64_t high_bit,
 	uint32_t shift_hi,
@@ -110,7 +110,7 @@ static __attribute__((noinline)) void kernels_edit_simd_myers_step2_shared_sse2(
 	_mm_storeu_si128((__m128i *)(void *)score_io, score);
 }
 
-static __attribute__((noinline, target("avx2"))) void kernels_edit_simd_myers_step4_indep_avx2(
+static __attribute__((noinline, unused, target("avx2"))) void kernels_edit_simd_myers_step4_indep_avx2(
 	const uint64_t *peq0,
 	const uint64_t *peq1,
 	const uint64_t *peq2,
@@ -165,7 +165,7 @@ static __attribute__((noinline, target("avx2"))) void kernels_edit_simd_myers_st
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline)) void kernels_edit_simd_myers_step2_indep_sse2(
+static __attribute__((noinline, unused)) void kernels_edit_simd_myers_step2_indep_sse2(
 	const uint64_t *peq0,
 	const uint64_t *peq1,
 	const uint64_t *high_bits,
@@ -220,7 +220,7 @@ static __attribute__((noinline)) void kernels_edit_simd_myers_step2_indep_sse2(
 
 #else
 
-static void kernels_edit_simd_myers_step4_shared_avx2(
+static inline void kernels_edit_simd_myers_step4_shared_avx2(
 	const uint64_t *peq,
 	uint64_t high_bit,
 	const uint8_t *t0,
@@ -244,7 +244,7 @@ static void kernels_edit_simd_myers_step4_shared_avx2(
 	(void)score_io;
 }
 
-static void kernels_edit_simd_myers_step2_shared_sse2(
+static inline void kernels_edit_simd_myers_step2_shared_sse2(
 	const uint64_t *peq,
 	uint64_t high_bit,
 	uint32_t shift_hi,
@@ -266,7 +266,7 @@ static void kernels_edit_simd_myers_step2_shared_sse2(
 	(void)score_io;
 }
 
-static void kernels_edit_simd_myers_step4_indep_avx2(
+static inline void kernels_edit_simd_myers_step4_indep_avx2(
 	const uint64_t *peq0,
 	const uint64_t *peq1,
 	const uint64_t *peq2,
@@ -296,7 +296,7 @@ static void kernels_edit_simd_myers_step4_indep_avx2(
 	(void)score_io;
 }
 
-static void kernels_edit_simd_myers_step2_indep_sse2(
+static inline void kernels_edit_simd_myers_step2_indep_sse2(
 	const uint64_t *peq0,
 	const uint64_t *peq1,
 	const uint64_t *high_bits,

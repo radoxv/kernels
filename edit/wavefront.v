@@ -5,8 +5,15 @@ module edit
 
 import base.errors
 
-// wfa_within_scratch_len returns the exact maximum scratch slice length (in ints)
-// required by wfa_within_u8_into for inputs of lengths a_len and b_len with threshold max_dist.
+@[inline]
+fn wfa_core_scratch_req(sm int, ln int, k_eff int) int {
+	delta := ln - sm
+	half := (k_eff - delta) / 2
+	return delta + 2 * half + 1
+}
+
+// wfa_within_scratch_len returns the globally monotone maximum scratch slice length (in ints)
+// required by wfa_within_u8_into for inputs up to lengths a_len and b_len with threshold up to max_dist.
 pub fn wfa_within_scratch_len(a_len int, b_len int, max_dist int) !int {
 	if a_len < 0 || b_len < 0 || max_dist < 0 {
 		return errors.new_literal(err_invalid_limit, .invalid_input, 'negative length or max_dist')
@@ -14,22 +21,16 @@ pub fn wfa_within_scratch_len(a_len int, b_len int, max_dist int) !int {
 	if a_len == 0 || b_len == 0 || max_dist == 0 {
 		return 0
 	}
-	sm := if a_len < b_len { a_len } else { b_len }
 	ln := if a_len > b_len { a_len } else { b_len }
-	delta := ln - sm
-	if delta > max_dist {
-		return 0
-	}
 	if ln == max_int {
 		return errors.new_literal(err_overflow, .invalid_input, 'wfa scratch overflow')
 	}
 	k_eff := if max_dist > ln { ln } else { max_dist }
-	half := (k_eff - delta) / 2
-	return delta + 2 * half + 1
+	return k_eff + 1
 }
 
-// wfa_distance_scratch_len returns the exact maximum scratch slice length (in ints)
-// required by wfa_distance_u8_into for inputs of lengths a_len and b_len.
+// wfa_distance_scratch_len returns the monotone maximum scratch slice length (in ints)
+// required by wfa_distance_u8_into for inputs up to lengths a_len and b_len.
 pub fn wfa_distance_scratch_len(a_len int, b_len int) !int {
 	if a_len < 0 || b_len < 0 {
 		return errors.new_literal(err_invalid_limit, .invalid_input, 'negative input length')
@@ -171,7 +172,7 @@ pub fn wfa_within_u8_into(mut scratch []int, a []u8, b []u8, max_dist int) !With
 		return errors.new_literal(err_overflow, .invalid_input, 'input length overflow')
 	}
 	k_eff := if max_dist > ln { ln } else { max_dist }
-	req := wfa_within_scratch_len(sm, ln, k_eff)!
+	req := wfa_core_scratch_req(sm, ln, k_eff)
 	if scratch.len < req {
 		return errors.new_literal(err_scratch_too_small, .invalid_input, 'scratch buffer too small')
 	}
@@ -199,7 +200,7 @@ pub fn wfa_distance_u8_into(mut scratch []int, a []u8, b []u8) !int {
 	if ln == max_int {
 		return errors.new_literal(err_overflow, .invalid_input, 'input length overflow')
 	}
-	req := wfa_within_scratch_len(sm, ln, ln)!
+	req := wfa_core_scratch_req(sm, ln, ln)
 	if scratch.len < req {
 		return errors.new_literal(err_scratch_too_small, .invalid_input, 'scratch buffer too small')
 	}

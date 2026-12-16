@@ -13,7 +13,7 @@
 
 #if KERNELS_BYTES_HAVE_X86_64_SIMD
 
-static __attribute__((noinline, target("avx2"))) int64_t kernels_bytes_simd_find_avx2(
+static __attribute__((noinline, unused, target("avx2"))) int64_t kernels_bytes_simd_find_avx2(
 	const uint8_t *buf,
 	uint64_t n,
 	uint8_t target
@@ -43,7 +43,7 @@ static __attribute__((noinline, target("avx2"))) int64_t kernels_bytes_simd_find
 	return -1;
 }
 
-static __attribute__((noinline)) int64_t kernels_bytes_simd_find_sse2(
+static __attribute__((noinline, unused)) int64_t kernels_bytes_simd_find_sse2(
 	const uint8_t *buf,
 	uint64_t n,
 	uint8_t target
@@ -70,7 +70,7 @@ static __attribute__((noinline)) int64_t kernels_bytes_simd_find_sse2(
 	return -1;
 }
 
-static __attribute__((noinline, target("avx2"))) uint64_t kernels_bytes_simd_count_avx2(
+static __attribute__((noinline, unused, target("avx2"))) uint64_t kernels_bytes_simd_count_avx2(
 	const uint8_t *buf,
 	uint64_t n,
 	uint8_t target
@@ -108,7 +108,7 @@ static __attribute__((noinline, target("avx2"))) uint64_t kernels_bytes_simd_cou
 	return total;
 }
 
-static __attribute__((noinline)) uint64_t kernels_bytes_simd_count_sse2(
+static __attribute__((noinline, unused)) uint64_t kernels_bytes_simd_count_sse2(
 	const uint8_t *buf,
 	uint64_t n,
 	uint8_t target
@@ -144,12 +144,15 @@ static __attribute__((noinline)) uint64_t kernels_bytes_simd_count_sse2(
 	return total;
 }
 
-static __attribute__((noinline, target("avx2"))) uint32_t kernels_bytes_simd_is_ascii_avx2(
+static __attribute__((noinline, unused, target("avx2"))) uint32_t kernels_bytes_simd_is_ascii_avx2(
 	const uint8_t *buf,
 	uint64_t n
 ) {
-	if (n == 0ull || !buf) {
+	if (n == 0ull) {
 		return 1u;
+	}
+	if (!buf) {
+		return 0u;
 	}
 	uint64_t i = 0ull;
 	while (n - i >= 32ull) {
@@ -171,12 +174,15 @@ static __attribute__((noinline, target("avx2"))) uint32_t kernels_bytes_simd_is_
 	return 1u;
 }
 
-static __attribute__((noinline)) uint32_t kernels_bytes_simd_is_ascii_sse2(
+static __attribute__((noinline, unused)) uint32_t kernels_bytes_simd_is_ascii_sse2(
 	const uint8_t *buf,
 	uint64_t n
 ) {
-	if (n == 0ull || !buf) {
+	if (n == 0ull) {
 		return 1u;
+	}
+	if (!buf) {
+		return 0u;
 	}
 	uint64_t i = 0ull;
 	while (n - i >= 16ull) {
@@ -195,7 +201,7 @@ static __attribute__((noinline)) uint32_t kernels_bytes_simd_is_ascii_sse2(
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2"))) uint64_t kernels_bytes_simd_ascii_prefix_avx2(
+static __attribute__((noinline, unused, target("avx2"))) uint64_t kernels_bytes_simd_ascii_prefix_avx2(
 	const uint8_t *buf,
 	uint64_t n
 ) {
@@ -214,7 +220,7 @@ static __attribute__((noinline, target("avx2"))) uint64_t kernels_bytes_simd_asc
 	return i;
 }
 
-static __attribute__((noinline)) uint64_t kernels_bytes_simd_ascii_prefix_sse2(
+static __attribute__((noinline, unused)) uint64_t kernels_bytes_simd_ascii_prefix_sse2(
 	const uint8_t *buf,
 	uint64_t n
 ) {
@@ -235,7 +241,7 @@ static __attribute__((noinline)) uint64_t kernels_bytes_simd_ascii_prefix_sse2(
 /* Keiser-Lemire SIMD UTF-8 lookup-table validation (AVX2 32-byte blocks).
  * Returns a guaranteed-valid UTF-8 codepoint boundary offset <= n so the
  * scalar tail always reports the exact start byte of the first invalid sequence. */
-static __attribute__((noinline, target("avx2"))) uint64_t kernels_bytes_simd_utf8_prefix_avx2(
+static __attribute__((noinline, unused, target("avx2"))) uint64_t kernels_bytes_simd_utf8_prefix_avx2(
 	const uint8_t *buf,
 	uint64_t n
 ) {
@@ -351,7 +357,7 @@ static __attribute__((noinline, target("avx2"))) uint64_t kernels_bytes_simd_utf
 }
 
 /* Keiser-Lemire SIMD UTF-8 lookup-table validation (SSE4.2 / SSSE3 16-byte blocks). */
-static __attribute__((noinline, target("sse4.2"))) uint64_t kernels_bytes_simd_utf8_prefix_sse42(
+static __attribute__((noinline, unused, target("sse4.2"))) uint64_t kernels_bytes_simd_utf8_prefix_sse42(
 	const uint8_t *buf,
 	uint64_t n
 ) {
@@ -442,7 +448,7 @@ static __attribute__((noinline, target("sse4.2"))) uint64_t kernels_bytes_simd_u
 	return pos;
 }
 
-static __attribute__((noinline, target("avx2"))) int64_t kernels_bytes_simd_find_pair_avx2(
+static __attribute__((noinline, unused, target("avx2"))) int64_t kernels_bytes_simd_find_pair_avx2(
 	const uint8_t *buf,
 	uint64_t n,
 	uint8_t b0,
@@ -478,7 +484,7 @@ static __attribute__((noinline, target("avx2"))) int64_t kernels_bytes_simd_find
 	return -1;
 }
 
-static __attribute__((noinline)) int64_t kernels_bytes_simd_find_pair_sse2(
+static __attribute__((noinline, unused)) int64_t kernels_bytes_simd_find_pair_sse2(
 	const uint8_t *buf,
 	uint64_t n,
 	uint8_t b0,
@@ -511,7 +517,7 @@ static __attribute__((noinline)) int64_t kernels_bytes_simd_find_pair_sse2(
 	return -1;
 }
 
-static __attribute__((noinline, target("avx2"))) uint32_t kernels_bytes_simd_equal_avx2(
+static __attribute__((noinline, unused, target("avx2"))) uint32_t kernels_bytes_simd_equal_avx2(
 	const uint8_t *a,
 	const uint8_t *b,
 	uint64_t n
@@ -543,7 +549,7 @@ static __attribute__((noinline, target("avx2"))) uint32_t kernels_bytes_simd_equ
 	return 1u;
 }
 
-static __attribute__((noinline)) uint32_t kernels_bytes_simd_equal_sse2(
+static __attribute__((noinline, unused)) uint32_t kernels_bytes_simd_equal_sse2(
 	const uint8_t *a,
 	const uint8_t *b,
 	uint64_t n
@@ -572,7 +578,7 @@ static __attribute__((noinline)) uint32_t kernels_bytes_simd_equal_sse2(
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2"))) void kernels_bytes_simd_xor_avx2(
+static __attribute__((noinline, unused, target("avx2"))) void kernels_bytes_simd_xor_avx2(
 	uint8_t *out,
 	const uint8_t *a,
 	const uint8_t *b,
@@ -595,7 +601,7 @@ static __attribute__((noinline, target("avx2"))) void kernels_bytes_simd_xor_avx
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline, target("avx2"))) void kernels_bytes_simd_and_avx2(
+static __attribute__((noinline, unused, target("avx2"))) void kernels_bytes_simd_and_avx2(
 	uint8_t *out,
 	const uint8_t *a,
 	const uint8_t *b,
@@ -618,7 +624,7 @@ static __attribute__((noinline, target("avx2"))) void kernels_bytes_simd_and_avx
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline, target("avx2"))) void kernels_bytes_simd_or_avx2(
+static __attribute__((noinline, unused, target("avx2"))) void kernels_bytes_simd_or_avx2(
 	uint8_t *out,
 	const uint8_t *a,
 	const uint8_t *b,
@@ -641,7 +647,7 @@ static __attribute__((noinline, target("avx2"))) void kernels_bytes_simd_or_avx2
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline)) void kernels_bytes_simd_xor_sse2(
+static __attribute__((noinline, unused)) void kernels_bytes_simd_xor_sse2(
 	uint8_t *out,
 	const uint8_t *a,
 	const uint8_t *b,
@@ -663,7 +669,7 @@ static __attribute__((noinline)) void kernels_bytes_simd_xor_sse2(
 	}
 }
 
-static __attribute__((noinline)) void kernels_bytes_simd_and_sse2(
+static __attribute__((noinline, unused)) void kernels_bytes_simd_and_sse2(
 	uint8_t *out,
 	const uint8_t *a,
 	const uint8_t *b,
@@ -685,7 +691,7 @@ static __attribute__((noinline)) void kernels_bytes_simd_and_sse2(
 	}
 }
 
-static __attribute__((noinline)) void kernels_bytes_simd_or_sse2(
+static __attribute__((noinline, unused)) void kernels_bytes_simd_or_sse2(
 	uint8_t *out,
 	const uint8_t *a,
 	const uint8_t *b,

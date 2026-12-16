@@ -17,7 +17,7 @@
 
 #if KERNELS_CORE_HAVE_X86_64_SIMD
 
-static __attribute__((noinline, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
 uint32_t kernels_core_simd_all_finite_avx2(const double *a, uint64_t n) {
 	if (n == 0ull) {
 		return 1u;
@@ -48,7 +48,7 @@ uint32_t kernels_core_simd_all_finite_avx2(const double *a, uint64_t n) {
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
 double kernels_core_simd_sum_approx_avx2(const double *a, uint64_t n) {
 	if (n == 0ull || !a) {
 		return 0.0;
@@ -70,7 +70,7 @@ double kernels_core_simd_sum_approx_avx2(const double *a, uint64_t n) {
 	return res;
 }
 
-static __attribute__((noinline, target("fma")))
+static __attribute__((noinline, unused, target("fma")))
 double kernels_core_simd_dot_strict_fma(const double *a, const double *b, uint64_t n) {
 	if (n == 0ull || !a || !b) {
 		return 0.0;
@@ -82,7 +82,7 @@ double kernels_core_simd_dot_strict_fma(const double *a, const double *b, uint64
 	return _mm_cvtsd_f64(acc);
 }
 
-static __attribute__((noinline, target("avx2,fma")))
+static __attribute__((noinline, unused, target("avx2,fma")))
 double kernels_core_simd_dot_approx_avx2_fma(const double *a, const double *b, uint64_t n) {
 	if (n == 0ull || !a || !b) {
 		return 0.0;
@@ -104,7 +104,7 @@ double kernels_core_simd_dot_approx_avx2_fma(const double *a, const double *b, u
 	return res;
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
 uint32_t kernels_core_simd_add_preflight_avx2(const double *a, const double *b, uint64_t n) {
 	if (n == 0ull) {
 		return 1u;
@@ -146,7 +146,7 @@ uint32_t kernels_core_simd_add_preflight_avx2(const double *a, const double *b, 
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
 void kernels_core_simd_add_avx2(double *out, const double *a, const double *b, uint64_t n) {
 	if (n == 0ull || !out || !a || !b) {
 		return;
@@ -164,7 +164,7 @@ void kernels_core_simd_add_avx2(double *out, const double *a, const double *b, u
 	_mm256_zeroupper();
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
 uint32_t kernels_core_simd_scale_preflight_avx2(const double *a, double factor, uint64_t n) {
 	uint64_t bf = (uint64_t)_mm_cvtsi128_si64(_mm_castpd_si128(_mm_set_sd(factor)));
 	if ((bf & 0x7ff0000000000000ULL) == 0x7ff0000000000000ULL) {
@@ -206,7 +206,7 @@ uint32_t kernels_core_simd_scale_preflight_avx2(const double *a, double factor, 
 	return 1u;
 }
 
-static __attribute__((noinline, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
+static __attribute__((noinline, unused, target("avx2") KERNELS_CORE_NO_FMA_ATTR))
 void kernels_core_simd_scale_avx2(double *out, const double *a, double factor, uint64_t n) {
 	if (n == 0ull || !out || !a) {
 		return;

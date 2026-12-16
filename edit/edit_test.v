@@ -439,3 +439,129 @@ fn test_block_myers_wfa_and_hirschberg_unit_and_errors_atomic() ! {
 		errors.destroy_error(err)
 	}
 }
+
+fn test_edit_boundary_sizes_and_max_k_all_engines() ! {
+	// WFA scratch sizing must be globally monotone across odd/even parity and asymmetric lengths.
+	mono_lens := [0, 1, 2, 10, 16, 63, 64, 65, 100]!
+	mono_ks := [0, 1, 2, 5, 63, 64, 65, max_int]!
+	for a2 in mono_lens {
+		for b2 in mono_lens {
+			d2 := wfa_distance_scratch_len(a2, b2)!
+			for a1 in mono_lens {
+				if a1 > a2 {
+					continue
+				}
+				for b1 in mono_lens {
+					if b1 > b2 {
+						continue
+					}
+					assert wfa_distance_scratch_len(a1, b1)! <= d2
+					for k in mono_ks {
+						assert wfa_within_scratch_len(a1, b1, k)! <= wfa_within_scratch_len(a2,
+							b2, k)!
+					}
+				}
+			}
+		}
+	}
+
+	// Compute all fallible scratch/output lengths before allocating any slice (-gc none error safety).
+	dp_len := distance_scratch_len(65, 65)!
+	wfa_len := wfa_distance_scratch_len(65, 65)!
+	bm_len := block_myers_scratch_len(65, 65)!
+	h_slen := hirschberg_scratch_len(65, 65)!
+	h_olen := hirschberg_output_len(65, 65)!
+
+	sizes := [0, 1, 63, 64, 65]!
+	ks := [0, 1, 2, 3, 4, 63, 64, 65, max_int]!
+	mut dp_s := []int{len: dp_len}
+	mut wfa_s := []int{len: wfa_len}
+	mut bm_s := []u64{len: bm_len}
+	mut h_s := []int{len: h_slen}
+	mut h_o := []EditOp{len: h_olen}
+	mut a_buf := []u8{len: 65}
+	mut b_buf := []u8{len: 65}
+	mut a32_buf := []u32{len: 65}
+	mut b32_buf := []u32{len: 65}
+	defer {
+		unsafe {
+			dp_s.free()
+			wfa_s.free()
+			bm_s.free()
+			h_s.free()
+			h_o.free()
+			a_buf.free()
+			b_buf.free()
+			a32_buf.free()
+			b32_buf.free()
+		}
+	}
+
+	for mode in [0, 1]! {
+		for la in sizes {
+			for lb in sizes {
+				for i := 0; i < la; i++ {
+					a_buf[i] = u8(`a` + (i % 7))
+					a32_buf[i] = u32(a_buf[i]) + u32(0x1000)
+				}
+				if mode == 0 {
+					// Low-divergence with boundary edits at 0, 63, 64.
+					for i := 0; i < lb; i++ {
+						b_buf[i] = u8(`a` + (i % 7))
+						b32_buf[i] = u32(b_buf[i]) + u32(0x1000)
+					}
+					if lb > 0 {
+						b_buf[0] = u8(`X`)
+						b32_buf[0] = u32(`X`)
+					}
+					if lb >= 64 {
+						b_buf[63] = u8(`Y`)
+						b32_buf[63] = u32(`Y`)
+					}
+					if lb >= 65 {
+						b_buf[64] = u8(`Z`)
+						b32_buf[64] = u32(`Z`)
+					}
+				} else {
+					// High-divergence disjoint alphabet exercising large k thresholds (63, 64, 65, max_int).
+					for i := 0; i < lb; i++ {
+						b_buf[i] = u8(`n` + (i % 7))
+						b32_buf[i] = u32(b_buf[i]) + u32(0x2000)
+					}
+				}
+				sa := unsafe { a_buf[0..la] }
+				sb := unsafe { b_buf[0..lb] }
+				sa32 := unsafe { a32_buf[0..la] }
+				sb32 := unsafe { b32_buf[0..lb] }
+
+				exp := distance_u8_into(mut dp_s, sa, sb)!
+				assert distance_u32_into(mut dp_s, sa32, sb32)! == exp
+				assert wfa_distance_u8_into(mut wfa_s, sa, sb)! == exp
+				assert block_myers_distance_u8_into(mut bm_s, sa, sb)! == exp
+				hr := hirschberg_script_u8_into(mut h_o, mut h_s, sa, sb)!
+				assert hr.distance == exp
+				if la <= 64 {
+					assert myers_distance_u8(sa, sb)! == exp
+					assert myers_distance_u32(sa32, sb32)! == exp
+				}
+
+				for k in ks {
+					want_in := exp <= k
+					want_d := if want_in { exp } else { 0 }
+					w_dp := within_u8_into(mut dp_s, sa, sb, k)!
+					assert w_dp.within == want_in && w_dp.distance == want_d
+					w_dp32 := within_u32_into(mut dp_s, sa32, sb32, k)!
+					assert w_dp32.within == want_in && w_dp32.distance == want_d
+					w_wf := wfa_within_u8_into(mut wfa_s, sa, sb, k)!
+					assert w_wf.within == want_in && w_wf.distance == want_d
+					w_bm := block_myers_within_u8_into(mut bm_s, sa, sb, k)!
+					assert w_bm.within == want_in && w_bm.distance == want_d
+					if la <= 64 {
+						w_my := myers_within_u8(sa, sb, k)!
+						assert w_my.within == want_in && w_my.distance == want_d
+					}
+				}
+			}
+		}
+	}
+}
