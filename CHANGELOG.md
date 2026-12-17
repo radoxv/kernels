@@ -2,8 +2,7 @@
 
 User-visible changes, newest release first.
 
-## [Unreleased]
-
+## 0.4.2
 - Build: Pass `-fno-lto` in `Makefile` `bench` target `-cflags` alongside `-ffp-contract=off` for monolithic V `-prod` builds (`vlang/v#34194`).
 - C SIMD & probe headers: Compile all 6 C headers cleanly under strict GCC C11 (`-std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wundef -Werror -O2`), enlarge Linux sysfs path buffers and add overflow/`ERANGE`/suffix/record-bound checks with `errno` preservation and lock-free atomic guard in `cpu/cpu_probe.h`, make `edit/edit_simd.h` fallback stubs `static inline`, fail closed on `(NULL, n > 0)` in `bytes/bytes_simd.h` `kernels_bytes_simd_is_ascii_{avx2,sse2}`, and add an explicit checked dimension multiplication helper (`check_design_len`) in `stats.fit_ols`.
 - `kernels.edit`: Make `wfa_within_scratch_len` and `wfa_distance_scratch_len` globally monotone (`k_eff + 1` for positive arguments) so reusable scratch buffers sized for any upper-bound lengths `(max_a, max_b)` always suffice for all smaller pairs `(a <= max_a, b <= max_b)`.
