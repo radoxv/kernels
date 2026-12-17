@@ -42,8 +42,8 @@ jobs:
         run: |
           mkdir -p ~/.vmodules
           rm -rf ~/.vmodules/base ~/.vmodules/memory
-          git clone --depth 1 --branch v0.2.4 -- https://github.com/radoxv/base.git ~/.vmodules/base
-          git clone --depth 1 --branch v0.2.0 -- https://github.com/radoxv/memory.git ~/.vmodules/memory
+          git clone --depth 1 --branch v0.3.1 -- https://github.com/radoxv/base.git ~/.vmodules/base
+          git clone --depth 1 --branch v0.3.2 -- https://github.com/radoxv/memory.git ~/.vmodules/memory
       - name: Run native tests and examples under GCC SIMD
         run: make test-gcc
       - name: Run SIMD equivalence tests under GCC -march=x86-64-v3 (no -ffp-contract=off)
