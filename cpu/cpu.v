@@ -29,6 +29,7 @@ mut:
 fn C.kernels_cpu_probe_isa_cached(out &C.kernels_cpu_probe_result_t)
 fn C.kernels_cpu_probe_topology_cache(out &C.kernels_cpu_probe_result_t)
 fn C.kernels_cpu_simd_compiled() u32
+fn C.kernels_cpu_host_feature_bits() u64
 fn C.kernels_cpu_host_dispatch_mask() u64
 
 // Local stable error codes for module kernels.cpu (20100..20199).
@@ -63,10 +64,15 @@ pub enum Feature {
 	neon
 	crc32
 	sve
+	f16c
+	avx512dq
+	avx512bw
+	avx512vl
+	avx512vnni
 }
 
 // known_feature_mask is the bitmask OR of all valid Feature bits.
-pub const known_feature_mask = u64((u64(1) << 13) - 1)
+pub const known_feature_mask = u64((u64(1) << 18) - 1)
 
 // feature_bit returns the deterministic single-bit mask for f.
 pub fn feature_bit(f Feature) u64 {
@@ -143,11 +149,19 @@ fn arch_from_id(id u32) Arch {
 
 fn sanitize_feature_bits(raw_bits u64, os_avx_state bool, os_avx512_state bool) u64 {
 	mut bits := raw_bits & known_feature_mask
+	avx512_sub_mask := feature_bit(.avx512dq) | feature_bit(.avx512bw) | feature_bit(.avx512vl) | feature_bit(.avx512vnni)
+	avx512_all_mask := feature_bit(.avx512f) | avx512_sub_mask
 	if !os_avx_state {
-		bits &= ~(feature_bit(.avx) | feature_bit(.avx2) | feature_bit(.fma) | feature_bit(.avx512f))
+		bits &= ~(feature_bit(.avx) | feature_bit(.avx2) | feature_bit(.fma) | feature_bit(.f16c) | avx512_all_mask)
+	}
+	if (bits & feature_bit(.avx)) == 0 {
+		bits &= ~feature_bit(.f16c)
 	}
 	if !os_avx512_state || (bits & feature_bit(.avx2)) == 0 {
-		bits &= ~feature_bit(.avx512f)
+		bits &= ~avx512_all_mask
+	}
+	if (bits & feature_bit(.avx512f)) == 0 {
+		bits &= ~avx512_sub_mask
 	}
 	return bits
 }
@@ -174,6 +188,18 @@ pub fn features() Features {
 // (true on native x86-64 under GCC/Clang; false under TCC, MSVC, or non-x86-64).
 pub fn simd_compiled() bool {
 	return C.kernels_cpu_simd_compiled() != 0
+}
+
+// host_feature_bits returns the verified host hardware+OS Feature bitmask from the lock-free
+// atomic ISA snapshot cache (0 heap allocations, no CPUID on hot paths under GCC/Clang).
+pub fn host_feature_bits() u64 {
+	return C.kernels_cpu_host_feature_bits() & known_feature_mask
+}
+
+// host_has reports whether feat is set in the lock-free cached host feature snapshot
+// (0 heap allocations, no CPUID on hot paths under GCC/Clang).
+pub fn host_has(feat Feature) bool {
+	return (host_feature_bits() & feature_bit(feat)) != 0
 }
 
 // host_dispatch_mask returns the verified host ISA feature bitmask for kernel dispatch

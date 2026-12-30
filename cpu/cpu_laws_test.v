@@ -11,12 +11,22 @@ fn test_law_isa_os_gating_all_combinations() {
 				assert !f.has(.avx)
 				assert !f.has(.avx2)
 				assert !f.has(.fma)
+				assert !f.has(.f16c)
 				assert !f.has(.avx512f)
+				assert !f.has(.avx512dq)
+				assert !f.has(.avx512bw)
+				assert !f.has(.avx512vl)
+				assert !f.has(.avx512vnni)
 			} else {
 				assert f.has(.avx)
 				assert f.has(.avx2)
 				assert f.has(.fma)
+				assert f.has(.f16c)
 				assert f.has(.avx512f) == os_512
+				assert f.has(.avx512dq) == os_512
+				assert f.has(.avx512bw) == os_512
+				assert f.has(.avx512vl) == os_512
+				assert f.has(.avx512vnni) == os_512
 			}
 			assert !f.supports_mask(u64(1) << 50)
 		}

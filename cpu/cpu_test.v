@@ -461,3 +461,64 @@ fn test_linux_sysfs_parsers_bounds_and_errno_preservation() {
 		C.errno = saved_errno
 	}
 }
+
+fn test_extended_x86_features_and_cached_snapshot() {
+	// Verify OS XSAVE (XCR0 0x06 / 0xE6) and hierarchy gating for f16c and AVX-512 sub-extensions.
+	all_ext := feature_bit(.sse42) | feature_bit(.avx) | feature_bit(.avx2) | feature_bit(.fma) | feature_bit(.f16c) | feature_bit(.avx512f) | feature_bit(.avx512dq) | feature_bit(.avx512bw) | feature_bit(.avx512vl) | feature_bit(.avx512vnni)
+
+	no_os_avx := synthetic_features(.amd64, all_ext, false, true)
+	assert no_os_avx.has(.sse42)
+	assert !no_os_avx.has(.f16c)
+	assert !no_os_avx.has(.avx512f)
+	assert !no_os_avx.has(.avx512dq)
+	assert !no_os_avx.has(.avx512bw)
+	assert !no_os_avx.has(.avx512vl)
+	assert !no_os_avx.has(.avx512vnni)
+
+	avx_only := synthetic_features(.amd64, all_ext, true, false)
+	assert avx_only.has(.avx2)
+	assert avx_only.has(.f16c)
+	assert !avx_only.has(.avx512f)
+	assert !avx_only.has(.avx512dq)
+	assert !avx_only.has(.avx512bw)
+	assert !avx_only.has(.avx512vl)
+	assert !avx_only.has(.avx512vnni)
+
+	// f16c also requires avx hardware bit in addition to os_avx_state.
+	f16c_no_avx := synthetic_features(.amd64, feature_bit(.f16c), true, false)
+	assert !f16c_no_avx.has(.f16c)
+
+	// Sub-extensions require avx512f in addition to os_avx512_state and avx2.
+	no_512f := synthetic_features(.amd64, feature_bit(.avx) | feature_bit(.avx2) | feature_bit(.avx512dq) | feature_bit(.avx512bw) | feature_bit(.avx512vl) | feature_bit(.avx512vnni),
+		true, true)
+	assert no_512f.has(.avx2)
+	assert !no_512f.has(.avx512f)
+	assert !no_512f.has(.avx512dq)
+	assert !no_512f.has(.avx512bw)
+	assert !no_512f.has(.avx512vl)
+	assert !no_512f.has(.avx512vnni)
+
+	full_512 := synthetic_features(.amd64, all_ext, true, true)
+	assert full_512.has(.f16c)
+	assert full_512.has(.avx512f)
+	assert full_512.has(.avx512dq)
+	assert full_512.has(.avx512bw)
+	assert full_512.has(.avx512vl)
+	assert full_512.has(.avx512vnni)
+
+	// Lock-free cached snapshot parity with features() on host.
+	f := features()
+	fb := host_feature_bits()
+	assert fb == f.bits()
+	assert host_has(.f16c) == f.has(.f16c)
+	assert host_has(.avx512dq) == f.has(.avx512dq)
+	assert host_has(.avx512bw) == f.has(.avx512bw)
+	assert host_has(.avx512vl) == f.has(.avx512vl)
+	assert host_has(.avx512vnni) == f.has(.avx512vnni)
+	if f.has(.f16c) {
+		assert f.os_avx_state()
+	}
+	if f.has(.avx512dq) || f.has(.avx512bw) || f.has(.avx512vl) || f.has(.avx512vnni) {
+		assert f.os_avx512_state() && f.has(.avx512f) && f.has(.avx2)
+	}
+}
