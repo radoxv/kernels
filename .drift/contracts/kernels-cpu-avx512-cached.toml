@@ -6,7 +6,7 @@ intent = "Verify OS XSAVE (XCR0 0x06/0xE6) and hierarchy gating for f16c, avx512
 profile = "kernels-api@1"
 
 [scope]
-surface = "kernels.cpu"
+surface = "kernels.cpu.avx512_cached"
 writes = []
 reads = []
 indirect = "none"
@@ -40,3 +40,9 @@ when.operation = "host_cached_snapshot_parity"
 then.ok = true
 then.error_code = ""
 then.bool_output = true
+
+[approval]
+behavior_ref = "dr2b:1e67a5ed3f1d"
+assurance_ref = "dr2a:7476a48ecdfb"
+by = "Lukasz Radkiewicz"
+at = 2026-12-31T08:27:17Z
