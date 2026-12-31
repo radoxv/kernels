@@ -1,0 +1,48 @@
+drift = "0.3"
+id = "kernels-cpu-avx512-cached"
+intent = "Verify OS XSAVE (XCR0 0x06/0xE6) and hierarchy gating for f16c, avx512dq, avx512bw, avx512vl, and avx512vnni, plus lock-free cached host_feature_bits / host_has parity in kernels.cpu."
+
+[use]
+profile = "kernels-api@1"
+
+[scope]
+surface = "kernels.cpu.avx512_cached"
+writes = []
+reads = []
+indirect = "none"
+
+[bind]
+code = ["cpu/cpu.v", "cpu/cpu_probe.h", "cpu/cpu_test.v", "cpu/cpu_laws_test.v"]
+
+[cases.osxsave-disabled-strips-f16c-and-avx512-subextensions]
+at = ["unit"]
+writes = []
+when.operation = "synthetic_ext_osxsave_gate"
+when.flag = false
+then.ok = true
+then.error_code = ""
+then.bool_output = false
+then.bool_secondary = false
+
+[cases.avx512-subextensions-require-avx512f-and-xcr0-e6]
+at = ["unit"]
+writes = []
+when.operation = "synthetic_avx512_sub_requires_f"
+when.flag = true
+then.ok = true
+then.error_code = ""
+then.bool_output = false
+
+[cases.cached-host-feature-bits-matches-features]
+at = ["unit"]
+writes = []
+when.operation = "host_cached_snapshot_parity"
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+
+[approval]
+behavior_ref = "dr2b:1e67a5ed3f1d"
+assurance_ref = "dr2a:7476a48ecdfb"
+by = "Lukasz Radkiewicz"
+at = 2026-12-31T08:27:17Z

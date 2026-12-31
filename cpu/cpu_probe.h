@@ -363,11 +363,12 @@ static inline void kernels_cpu_probe_isa(kernels_cpu_probe_result_t *out) {
 			if ((ecx & (1u << 1)) != 0u)  bits |= (1ull << 8); /* pclmul */
 			if ((ecx & (1u << 25)) != 0u) bits |= (1ull << 9); /* aes */
 
-			uint32_t osxsave = (ecx & (1u << 27)) != 0u;
+			uint32_t xsave_osxsave = ((ecx & ((1u << 26) | (1u << 27))) == ((1u << 26) | (1u << 27))) ? 1u : 0u;
 			uint32_t hw_avx  = (ecx & (1u << 28)) != 0u;
 			uint32_t hw_fma  = (ecx & (1u << 12)) != 0u;
+			uint32_t hw_f16c = (ecx & (1u << 29)) != 0u;
 
-			if (osxsave) {
+			if (xsave_osxsave) {
 				uint64_t xcr0 = kernels_xgetbv0();
 				if ((xcr0 & 0x6ull) == 0x6ull) {
 					out->os_avx_state = 1u;
@@ -379,7 +380,8 @@ static inline void kernels_cpu_probe_isa(kernels_cpu_probe_result_t *out) {
 
 			if (out->os_avx_state && hw_avx) {
 				bits |= (1ull << 2); /* avx */
-				if (hw_fma) bits |= (1ull << 4); /* fma */
+				if (hw_fma)  bits |= (1ull << 4);  /* fma */
+				if (hw_f16c) bits |= (1ull << 13); /* f16c */
 			}
 		}
 
@@ -392,6 +394,10 @@ static inline void kernels_cpu_probe_isa(kernels_cpu_probe_result_t *out) {
 			}
 			if (out->os_avx512_state && (bits & (1ull << 3)) != 0ull && (ebx & (1u << 16)) != 0u) {
 				bits |= (1ull << 7); /* avx512f */
+				if ((ebx & (1u << 17)) != 0u) bits |= (1ull << 14); /* avx512dq */
+				if ((ebx & (1u << 30)) != 0u) bits |= (1ull << 15); /* avx512bw */
+				if ((ebx & (1u << 31)) != 0u) bits |= (1ull << 16); /* avx512vl */
+				if ((ecx & (1u << 11)) != 0u) bits |= (1ull << 17); /* avx512vnni */
 			}
 		}
 
@@ -586,8 +592,7 @@ static inline void kernels_cpu_probe_isa_cached(kernels_cpu_probe_result_t *out)
 #endif
 }
 
-static inline uint64_t kernels_cpu_host_dispatch_mask(void) {
-#if KERNELS_HAVE_X86_64_SIMD
+static inline uint64_t kernels_cpu_host_feature_bits(void) {
 #if KERNELS_CPU_HAVE_LOCKFREE_ISA_CACHE
 	uint64_t w = kernels_cpu_isa_cache_load_or_init(NULL);
 	return w & 0x00ffffffffffffffull;
@@ -596,6 +601,11 @@ static inline uint64_t kernels_cpu_host_dispatch_mask(void) {
 	kernels_cpu_probe_isa(&tmp);
 	return tmp.feature_bits & 0x00ffffffffffffffull;
 #endif
+}
+
+static inline uint64_t kernels_cpu_host_dispatch_mask(void) {
+#if KERNELS_HAVE_X86_64_SIMD
+	return kernels_cpu_host_feature_bits();
 #else
 	return 0ull;
 #endif
