@@ -27,31 +27,41 @@ fn run_demo() ! {
 		unsafe { vec_b.free() }
 	}
 	score := kernels.dot_f64(vec_a, vec_b, .strict, .reject)!
-	assert score == -1.0
+	if score != -1.0 {
+		return error('unexpected dot product')
+	}
 
 	crc_input := [u8(`1`), `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`]
 	defer {
 		unsafe { crc_input.free() }
 	}
 	check_crc := bits.crc32c(crc_input)
-	assert check_crc == u32(0xe3069283)
+	if check_crc != u32(0xe3069283) {
+		return error('unexpected CRC32C')
+	}
 
 	scan_input := [u8(`h`), `e`, `l`, `l`, `o`, `-`, `k`, `e`, `r`, `n`, `e`, `l`, `s`]
 	defer {
 		unsafe { scan_input.free() }
 	}
 	idx := kbytes.find(scan_input, `k`) or { -1 }
-	assert idx == 6
+	if idx != 6 {
+		return error('unexpected byte index')
+	}
 
 	needle := [u8(`k`), `e`, `r`, `n`]
 	defer {
 		unsafe { needle.free() }
 	}
 	sub_idx := kbytes.find_subslice(scan_input, needle) or { -1 }
-	assert sub_idx == 6
+	if sub_idx != 6 {
+		return error('unexpected subslice index')
+	}
 
 	digest := kbytes.sha256(scan_input)
-	assert digest.len == 32
+	if digest.len != 32 {
+		return error('unexpected SHA-256 digest length')
+	}
 
 	bit_words := [u64(0b10110)]
 	mut bit_positions := []int{len: 8}
@@ -62,7 +72,9 @@ fn run_demo() ! {
 		}
 	}
 	set_count := bits.decode_set_bits_into(mut bit_positions, bit_words, 5)!
-	assert set_count == 3 && bit_positions[0] == 1 && bit_positions[2] == 4
+	if set_count != 3 || bit_positions[0] != 1 || bit_positions[2] != 4 {
+		return error('unexpected set-bit positions')
+	}
 
 	edit_a := [u8(`k`), `i`, `t`, `t`, `e`, `n`]
 	edit_b := [u8(`s`), `i`, `t`, `t`, `i`, `n`, `g`]
@@ -74,22 +86,34 @@ fn run_demo() ! {
 			edit_scratch.free()
 		}
 	}
-	assert edit.distance_u8_into(mut edit_scratch, edit_a, edit_b)! == 3
+	distance := edit.distance_u8_into(mut edit_scratch, edit_a, edit_b)!
+	if distance != 3 {
+		return error('unexpected edit distance')
+	}
 	within := edit.within_u8_into(mut edit_scratch, edit_a, edit_b, 2)!
-	assert !within.within
+	if within.within {
+		return error('edit distance unexpectedly within threshold')
+	}
 	myers_pat := edit.compile_myers_u8(edit_a)!
-	assert myers_pat.distance(edit_b)! == 3
+	myers_distance := myers_pat.distance(edit_b)!
+	if myers_distance != 3 {
+		return error('unexpected Myers edit distance')
+	}
 
 	div := arith.new_fast_divider_u64(13)!
 	q, r := div.div_mod(1000000007)!
-	assert q == 76923077 && r == 6
+	if q != 76923077 || r != 6 {
+		return error('unexpected quotient or remainder')
+	}
 
 	mut rng := random.seeded(random.seed_from_u64(42), .xoshiro256ss_v1)!
 	mut child := rng.split()!
 	_ = child.next_u64()!
 
 	sz := units.mib(4)!
-	assert sz.count() == 4 * 1024 * 1024
+	if sz.count() != 4 * 1024 * 1024 {
+		return error('unexpected MiB byte count')
+	}
 
 	ctx := decimal.new_context(2, .half_even)!
 	price := decimal.parse('12.50')!
@@ -99,25 +123,32 @@ fn run_demo() ! {
 		unsafe { fmt_buf.free() }
 	}
 	written := total.format_into(mut fmt_buf)!
-	assert written > 0
+	if written <= 0 {
+		return error('decimal formatting wrote no bytes')
+	}
 
 	comp_vals := [1e16, 1.0, -1e16]
 	defer {
 		unsafe { comp_vals.free() }
 	}
 	comp := numeric.sum_compensated(comp_vals, .reject)!
-	assert comp == 1.0
+	if comp != 1.0 {
+		return error('unexpected compensated sum')
+	}
 
 	mut m := stats.new_moments(.reject)!
 	m.add(2.0)!
 	m.add(4.0)!
-	assert m.count() == 2
+	if m.count() != 2 {
+		return error('unexpected moments count')
+	}
 }
 
 fn main() {
 	run_demo() or {
-		errors.destroy_error(err)
 		eprintln('kernels basic example failed')
+		eprintln(err.msg())
+		errors.destroy_error(err)
 		exit(1)
 	}
 	println('kernels basic example ok')
