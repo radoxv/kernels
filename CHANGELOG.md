@@ -4,6 +4,8 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+- Add a fail-closed Linux CI gate requiring 70% line coverage per instrumented library source file.
+
 ## 0.5.0
 
 - **Examples and tooling:** Keep all basic-example checks active in V `-prod` builds, configure the full 96-rule vlint 0.5.4 catalog for V 0.5.3 with `-gc none`, and pin DRIFT 0.19.0 and shared CI/release tooling v1.0.11.

@@ -17,7 +17,12 @@ FMT_TARGETS := kernels.v $(wildcard *_test.v) $(MODULE_DIRS) examples
 VMOD_ROOT := $(CURDIR)/.build/vmodules
 VMODULES_PATH := $(VMOD_ROOT):$(shell dirname '$(CURDIR)'):$(HOME)/.vmodules
 
-.PHONY: vmod-shim test test-gcc fmt vet lsan tsan lint check-imports check-docs ext-probe ext-probe-gcc bench drift-check drift-gate drift-gate-gcc bridge-provenance check package clean
+COVERAGE_FILES := arith/arith.v bits/bits.v bytes/bytes.v bytes/sha256.v bytes/two_way.v \
+	cpu/cpu.v decimal/decimal.v edit/blocks.v edit/distance.v edit/myers.v \
+	edit/myers_simd.v edit/small.v edit/trace.v edit/wavefront.v kernels.v \
+	numeric/numeric.v random/random.v stats/ddsketch.v stats/stats.v units/units.v
+
+.PHONY: vmod-shim test test-gcc coverage fmt vet lsan tsan lint check-imports check-docs ext-probe ext-probe-gcc bench drift-check drift-gate drift-gate-gcc bridge-provenance check package clean
 
 vmod-shim:
 	@mkdir -p '$(VMOD_ROOT)'
@@ -28,6 +33,16 @@ test: vmod-shim
 
 test-gcc: vmod-shim
 	V='$(V)' VMODULES='$(VMODULES_PATH)' VFLAGS="-cc gcc -cflags '-O2 -ffp-contract=off'" python3 tools/test.py
+
+# Use the existing GCC configuration so the SIMD tests exercise the native lanes.
+coverage: vmod-shim
+	rm -rf -- .build/cover
+	mkdir -p .build/cover
+	V_C_ERROR_BUG_REPORT_DISABLED=1 VMODULES='$(VMODULES_PATH)' '$(V)' -cc gcc -cflags '-O2 -ffp-contract=off' -coverage .build/cover test $(wildcard *_test.v) $(MODULE_DIRS)
+	'$(V)' cover --json .build/cover/report.json .build/cover
+	@expected=(); for file in $(COVERAGE_FILES); do \
+		path=$$(realpath -e -- "$$file"); expected+=(--expect "$$path"); \
+	done; python3 tools/check_v_coverage.py .build/cover/report.json --fail-under 70 "$${expected[@]}"
 
 fmt:
 	'$(V)' fmt -verify $(FMT_TARGETS)
