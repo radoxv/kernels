@@ -4,6 +4,7 @@ User-visible changes, newest release first.
 
 ## [Unreleased]
 
+- **Examples and tooling:** Keep all basic-example checks active in V `-prod` builds, configure the full 96-rule vlint 0.5.4 catalog for V 0.5.3 with `-gc none`, and pin DRIFT 0.19.0 and shared CI/release tooling v1.0.11.
 - **`kernels.cpu`:** expose distinct `Feature` bits for `f16c`, `avx512dq`, `avx512bw`, `avx512vl`, and `avx512vnni` with XSAVE+OSXSAVE (`XCR0` `0x06`/`0xE6`) and `avx512f`/`avx2` hierarchy gating in `cpu/cpu_probe.h` and `cpu/cpu.v`, plus lock-free cached hot-path helpers `host_feature_bits()` and `host_has(feat)` (zero `cpuid` after cold init).
 - **Tooling (`vlint.toml`):** enable `vlint 0.3.6` rules `mem-spawn-stack-addr-leak = "error"` (`vlang/v#35004`) and `mem-uninit-voidptr-hazard = "warn"` (76/76 rules).
 
